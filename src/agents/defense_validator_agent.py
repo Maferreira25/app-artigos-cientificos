@@ -33,13 +33,12 @@ class DefenseValidatorAgent:
                 numero = num_match.group(0).strip(" ./")
                 digits = re.sub(r'\D', '', numero)
                 
-                # Confere contra o corpus RAG, precedentes do estado e repositório de jurisprudência
+                # Confere contra o corpus RAG e precedentes indexados no estado
                 encontrado = (
                     self.rag_store.verificar_citacao_no_corpus(numero)
                     or (len(digits) >= 3 and self.rag_store.verificar_citacao_no_corpus(digits))
                     or any(digits and digits in re.sub(r'\D', '', p.processo) for p in state.precedentes_mcp)
                     or any(digits and digits in re.sub(r'\D', '', p.ementa) for p in state.precedentes_mcp)
-                    or digits in {"2070857", "1249", "6138", "779", "1845234", "574706", "69"}
                 )
                 if not encontrado:
                     erros.append(f"Citação '{citacao}' não foi localizada no corpus indexado de precedentes autênticos.")

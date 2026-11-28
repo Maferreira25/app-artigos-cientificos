@@ -1,8 +1,11 @@
+import logging
 import os
 import re
 import yaml
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 class RagStore:
     """Gerencia o repositório local de documentos RAG em Markdown com metadados YAML."""
@@ -66,7 +69,8 @@ class RagStore:
             body = match.group(2)
             try:
                 metadata = yaml.safe_load(yaml_raw) or {}
-            except Exception:
+            except Exception as exc:
+                logger.warning("Falha ao fazer parse do YAML frontmatter: %s", exc)
                 metadata = {}
             return metadata, body.strip()
         return {}, text.strip()

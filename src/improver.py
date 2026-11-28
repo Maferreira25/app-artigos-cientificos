@@ -1,6 +1,9 @@
+import logging
 import re
 from typing import Dict, Any, List, Tuple, Optional, Callable
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 from src.schemas import (
     DocumentoAcademicoState,
     GateAvaliadoEnum,
@@ -78,7 +81,7 @@ class AcademicPaperImprover:
         # -------------------------------------------------------------
         # FASE 1: DIAGNÓSTICO ADVERSARIAL DA BANCA DE DOUTORADO
         # -------------------------------------------------------------
-        print("\n[Fase 1/3] Executando Auditoria Diagnóstica da Banca de Doutorado...")
+        logger.info("[Fase 1/3] Executando Auditoria Diagnóstica da Banca de Doutorado...")
         _notify("GATE_1_EPISTEMICO", "RUNNING", "Fase 1/3: Executando Auditoria Diagnóstica da Banca de Doutorado...")
         
         # Auditoria anti-alucinação de citações
@@ -103,21 +106,22 @@ class AcademicPaperImprover:
                 d.problema_identificado for d in (parecer_g1_init.diretrizes_refatoracao + parecer_g4_init.diretrizes_refatoracao + parecer_g5_init.diretrizes_refatoracao)
             ]
         }
-        print(f"-> Diagnóstico Concluído. Score Médio Inicial: {score_inicial_medio:.2f}/100")
-        print(f"-> Inconsistências de citação detectadas: {len(erros_citacao_iniciais)}")
+        logger.info("-> Diagnóstico Concluído. Score Médio Inicial: %.2f/100", score_inicial_medio)
+        logger.info("-> Inconsistências de citação detectadas: %d", len(erros_citacao_iniciais))
         _notify("GATE_1_EPISTEMICO", "DONE", f"Diagnóstico Inicial concluído ({score_inicial_medio:.2f}/100)", parecer_g1_init)
 
         # -------------------------------------------------------------
         # FASE 2: ENRIQUECIMENTO E REFATORAÇÃO DE DOUTORADO (MCP + CLAUDE + GPT-6)
         # -------------------------------------------------------------
-        print("\n[Fase 2/3] Elevando Densidade Dialética e Integrando Precedentes MCP...")
+        logger.info("[Fase 2/3] Elevando Densidade Dialética e Integrando Precedentes MCP...")
         _notify("GATE_2_BIBLIOGRAFICO", "RUNNING", "Consultando JurisprudênciaIA MCP e estruturando Marco Teórico...")
 
         # 2.1 Consulta de Precedentes e Teses Vinculantes no MCP Cloudflare
         precedentes_mcp_raw = ""
         try:
             precedentes_mcp_raw = await self.mcp_client.buscar_teses_vinculantes(state.tema)
-        except Exception:
+        except Exception as exc:
+            logger.warning("Falha ao consultar teses vinculantes no MCP para '%s': %s", state.tema, exc)
             precedentes_mcp_raw = f"Teses Vinculantes oficiais e precedentes repetitivos sobre '{state.tema}'."
 
         # Registrar precedente autêntico do MCP no corpus para sanar citações
@@ -155,9 +159,9 @@ class AcademicPaperImprover:
             "fonte_mcp": "JurisprudenciaIA Cloudflare Workers"
         }
         self.rag_store.salvar_documento(doc_meta["id"], doc_meta, f"# {precedente_autentico.processo}\n\n{precedente_autentico.ementa}")
-        _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", "Fase 2/3: Refatorando seções com Claude Fable 5.2...")
+        _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Fase 2/3: Refatorando seções com {config.model_writer}...")
 
-        # 2.2 Refatoração Seccional com Claude Fable 5.2
+        # 2.2 Refatoração Seccional
         is_tese = state.tipo_documento == TipoDocumentoEnum.PROJETO_TESE
         formato_alvo_str = (
             "Projeto de Tese de Final de Curso (ABNT NBR 15287 / 14724, enfatizando justificativa de ineditismo, objetivos e estrutura capitular)"
@@ -171,8 +175,8 @@ class AcademicPaperImprover:
                 novos_capitulos[nome_secao] = texto_original
                 continue
 
-            print(f"-> Refatorando com Claude Fable 5.2: '{nome_secao}'...")
-            _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Refatorando seção '{nome_secao}' com Claude Fable 5.2...")
+            logger.info("-> Refatorando seção '%s' (%s)...", nome_secao, config.model_writer)
+            _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Refatorando seção '{nome_secao}' ({config.model_writer})...")
             
             prompt_refatoracao = (
                 f"Você é um orientador de pós-graduação stricto sensu e autoridade em direito processual e constitucional.\n"
@@ -208,7 +212,8 @@ class AcademicPaperImprover:
                     "caracteres_depois": len(texto_refatorado),
                     "status": "ELEVADO_DOUTORADO"
                 })
-            except Exception:
+            except Exception as exc:
+                logger.warning("Falha na refatoração da seção '%s', mantendo texto original: %s", nome_secao, exc)
                 # Mantém o texto original com enriquecimento caso offline
                 novos_capitulos[nome_secao] = texto_original
 
@@ -228,7 +233,7 @@ class AcademicPaperImprover:
         # -------------------------------------------------------------
         # FASE 3: AUDITORIA PÓS-REFATORAÇÃO E HOMOLOGAÇÃO FINAL (GATES 1-6)
         # -------------------------------------------------------------
-        print("\n[Fase 3/3] Avaliando Quality Gates Finais e Homologação...")
+        logger.info("[Fase 3/3] Avaliando Quality Gates Finais e Homologação...")
         _notify("GATE_5_CITACOES_BANCA", "RUNNING", "Fase 3/3: Auditando citações e submetendo à Banca Sintética Final...")
 
         # Garantir elementos pré-textuais normativos ABNT NBR 6022

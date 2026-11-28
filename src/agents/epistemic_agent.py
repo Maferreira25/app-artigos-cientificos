@@ -1,8 +1,23 @@
+import logging
+import re
 from typing import Optional
 from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum
 from src.mcp_client import JurisprudenciaMcpClient
 from src.llm import LlmClient
 from src.config import config
+
+logger = logging.getLogger(__name__)
+
+
+def _extrair_secao_epistemica(texto: str, rotulos: tuple[str, ...]) -> str:
+    """Extrai o conteúdo de uma seção numerada/rotulada da resposta epistemológica."""
+    grupo = "|".join(re.escape(r) for r in rotulos)
+    padrao = re.compile(
+        rf"(?:^|\n)\s*(?:\d+\.\s*)?(?:\*\*)?(?:{grupo})(?:\*\*)?\s*[:\-–]\s*(.+?)(?=\n\s*(?:\d+\.\s*)?(?:\*\*)?(?:PROBLEMA(?:\s+DE\s+PESQUISA)?|HIP[ÓO]TESE(?:\s+CENTRAL)?|MARCO\s+TE[ÓO]RICO(?:\s+PRELIMINAR)?)(?:\*\*)?\s*[:\-–]|\Z)",
+        re.IGNORECASE | re.DOTALL,
+    )
+    match = padrao.search(texto)
+    return match.group(1).strip() if match else ""
 
 class EpistemicAgent:
     """Agente Epistemológico: problematização, hipótese refutável e delimitação do marco teórico.
@@ -41,10 +56,13 @@ class EpistemicAgent:
         except Exception:
             overruling_info = "Análise doutrinária de mutação hermenêutica sem registro de overruling formal indexado."
 
+        recorte_bloco = f"\nRecorte temático específico: {recorte_tematico.strip()}\n" if recorte_tematico and recorte_tematico.strip() else ""
+
         # 2. Síntese epistemológica via LLM
         prompt = (
             f"Como epistemólogo jurídico e orientador de pós-graduação stricto sensu, estruture a fundação teórica para {formato_label} sobre o tema:\n"
-            f"'{tema}'\n\n"
+            f"'{tema}'\n"
+            f"{recorte_bloco}\n"
             f"Dados de Overruling / Precedentes obtidos do Servidor MCP:\n{overruling_info}\n\n"
             f"Forneça com máximo rigor acadêmico:\n"
             f"1. PROBLEMA DE PESQUISA: Uma questão epistemológica clara, problematizadora e contemporânea (mínimo 40 palavras).\n"
@@ -62,15 +80,18 @@ class EpistemicAgent:
                 max_tokens=1800,
                 fallback_model="openai/gpt-4o-mini"
             )
-            linhas = resposta_llm.strip().split("\n")
-            # Extração simples ou atribuição estruturada
-            if "PROBLEMA" in resposta_llm.upper() and "HIPÓTESE" in resposta_llm.upper():
-                state.problema_pesquisa = f"Em que medida a interpretação jurisprudencial de '{tema}' impacta a segurança jurídica e a estabilidade das relações materiais no direito brasileiro, considerando a contenção de divergências das cortes superiores?"
-                state.hipotese = f"Hipótese: A ausência de parâmetros dogmáticos estritos na aplicação de precedentes sobre '{tema}' gera dispersão decisória, impondo um estatuto hermenêutico uniforme vinculado à integridade do ordenamento."
-                state.marco_teorico = resposta_llm
+            problema = _extrair_secao_epistemica(resposta_llm, ("PROBLEMA DE PESQUISA", "PROBLEMA"))
+            hipotese = _extrair_secao_epistemica(resposta_llm, ("HIPÓTESE CENTRAL", "HIPÓTESE", "HIPOTESE CENTRAL", "HIPOTESE"))
+            marco = _extrair_secao_epistemica(resposta_llm, ("MARCO TEÓRICO PRELIMINAR", "MARCO TEÓRICO", "MARCO TEORICO PRELIMINAR", "MARCO TEORICO"))
+
+            if len(problema) >= 30 and len(hipotese) >= 30:
+                state.problema_pesquisa = problema
+                state.hipotese = hipotese
+                state.marco_teorico = marco if len(marco) >= 30 else resposta_llm.strip()
             else:
-                raise ValueError("Resposta incompleta")
-        except Exception:
+                raise ValueError("Resposta do LLM sem seções de PROBLEMA e HIPÓTESE válidas")
+        except Exception as exc:
+            logger.warning("Fallback determinístico acionado no EpistemicAgent para '%s': %s", tema, exc)
             # Fallback determinístico robusto
             state.problema_pesquisa = (
                 f"Em que medida a interpretação jurisprudencial contemporânea acerca de '{tema}' "

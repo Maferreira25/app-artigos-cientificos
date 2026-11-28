@@ -1,16 +1,20 @@
+import logging
 import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
 from src.schemas import DocumentoAcademicoState
-from src.exporter import _resolver_ambiente_tex
+from src.utils.tex_env import resolver_ambiente_tex
+
+logger = logging.getLogger(__name__)
+
 
 class AcademicPaperImporter:
     """Importador e Parser de Documentos Acadêmicos Existentes (.md, .txt, .docx, .pdf)."""
 
     def __init__(self):
-        self.env = _resolver_ambiente_tex()
+        self.env = resolver_ambiente_tex()
         self.pandoc_bin = shutil.which("pandoc", path=self.env.get("PATH"))
 
     def converter_docx_para_markdown(self, docx_path: Path) -> str:
@@ -21,8 +25,8 @@ class AcademicPaperImporter:
                 res = subprocess.run(cmd, capture_output=True, text=True, check=True, encoding="utf-8", timeout=30, env=self.env)
                 if res.stdout.strip():
                     return res.stdout
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Conversão DOCX via Pandoc falhou, usando fallback python-docx: %s", exc)
 
         try:
             import docx
@@ -42,8 +46,8 @@ class AcademicPaperImporter:
             texto = "\n\n".join(p.strip() for p in paginas if p.strip())
             if texto:
                 return texto
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Extração PDF via PyMuPDF falhou, tentando pypdf: %s", exc)
 
         try:
             from pypdf import PdfReader

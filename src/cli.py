@@ -5,6 +5,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from pathlib import Path
+from src.config import config
 from src.orchestrator import AcademicPipelineOrchestrator
 from src.improver import AcademicPaperImprover
 from src.exporter import AcademicExporter
@@ -13,6 +14,12 @@ from src.mcp_client import JurisprudenciaMcpClient
 
 app = typer.Typer(help="Pipeline Autônomo Local de Artigos e Teses de Doutorado com Integração MCP")
 console = Console()
+
+
+@app.callback()
+def _init_environment() -> None:
+    """Garante a existência dos diretórios de trabalho antes de executar comandos CLI."""
+    config.ensure_directories()
 
 @app.command()
 def run(

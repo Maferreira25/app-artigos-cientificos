@@ -1,9 +1,12 @@
 import asyncio
+import logging
 import re
 from typing import List, Dict, Any, Optional
 import httpx
 from bs4 import BeautifulSoup
 from src.schemas import ArtigoCientificoPesquisadoSchema
+
+logger = logging.getLogger(__name__)
 
 class AcademicWebResearcher:
     """Pesquisador Web Acadêmico Autônomo em Repositórios de Alta Credibilidade Científica (OpenAlex, Crossref, BDJur/STJ, SciELO)."""
@@ -77,8 +80,8 @@ class AcademicWebResearcher:
                             resumo_doutrinario=abstract[:800] if abstract else None,
                             fonte_pesquisa="openalex"
                         ))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Falha ao consultar OpenAlex para '%s': %s", tema, exc)
 
         return artigos
 
@@ -132,8 +135,8 @@ class AcademicWebResearcher:
                             resumo_doutrinario=None,
                             fonte_pesquisa="crossref"
                         ))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Falha ao consultar OpenAlex para '%s': %s", tema, exc)
 
         return artigos
 
@@ -175,7 +178,8 @@ class AcademicWebResearcher:
                                     resumo_doutrinario=snip if snip else None,
                                     fonte_pesquisa="bdjur_scielo"
                                 ))
-                except Exception:
+                except Exception as exc:
+                    logger.warning("Falha ao consultar repositório jurídico via DDG (%s): %s", q, exc)
                     continue
 
         return artigos

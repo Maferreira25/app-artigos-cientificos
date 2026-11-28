@@ -1,11 +1,11 @@
-import asyncio
-from typing import Dict, Any, Optional, Callable
+import logging
+from typing import Dict, Any, Optional, Callable, Awaitable
+from src.config import config
 from src.schemas import (
     DocumentoAcademicoState,
     GateAvaliadoEnum,
-    StatusDecisaoEnum,
     ParecerRevisaoGeralSchema,
-    TipoDocumentoEnum
+    TipoDocumentoEnum,
 )
 from src.mcp_client import JurisprudenciaMcpClient
 from src.rag_store import RagStore
@@ -18,6 +18,9 @@ from src.agents.sectional_writer_agent import SectionalWriterAgent
 from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.web_researcher import AcademicWebResearcher
 
+logger = logging.getLogger(__name__)
+
+
 class AcademicPipelineOrchestrator:
     """Orquestrador do Pipeline de Agentes com Supervisão e Quality Gates Eliminatórios."""
 
@@ -26,26 +29,82 @@ class AcademicPipelineOrchestrator:
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
         rag_store: Optional[RagStore] = None,
         llm_client: Optional[LlmClient] = None,
-        threshold: float = 85.0
+        threshold: float = 85.0,
+        max_gate_retries: int = 1,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
         self.rag_store = rag_store or RagStore()
         self.llm_client = llm_client or LlmClient()
         self.web_researcher = AcademicWebResearcher()
         self.reviewer = ChiefAcademicReviewer(threshold=threshold)
-        
+        self.max_gate_retries = max(0, max_gate_retries)
+
         self.epistemic_agent = EpistemicAgent(self.mcp_client, self.llm_client)
-        self.lit_review_agent = LiteratureReviewAgent(self.mcp_client, self.rag_store, self.llm_client, web_researcher=self.web_researcher)
+        self.lit_review_agent = LiteratureReviewAgent(
+            self.mcp_client, self.rag_store, self.llm_client, web_researcher=self.web_researcher
+        )
         self.methodology_agent = MethodologyAgent(self.mcp_client, self.llm_client)
-        self.writer_agent = SectionalWriterAgent(self.mcp_client, self.llm_client, rag_store=self.rag_store, web_researcher=self.web_researcher)
+        self.writer_agent = SectionalWriterAgent(
+            self.mcp_client, self.llm_client, rag_store=self.rag_store, web_researcher=self.web_researcher
+        )
         self.defense_agent = DefenseValidatorAgent(self.mcp_client, self.rag_store, self.llm_client)
+
+    def _rotulo_modelo(self, model_name: str) -> str:
+        return model_name if self.llm_client.api_key else "Offline"
+
+    async def _executar_gate_com_retry(
+        self,
+        state: DocumentoAcademicoState,
+        gate_enum: GateAvaliadoEnum,
+        titulo_gate: str,
+        model_name: str,
+        fail_status: str,
+        step_fn: Callable[[DocumentoAcademicoState, str], Awaitable[tuple[DocumentoAcademicoState, ParecerRevisaoGeralSchema]]],
+        notify_fn: Callable[[str, str, str, Optional[ParecerRevisaoGeralSchema]], None],
+    ) -> tuple[DocumentoAcademicoState, bool]:
+        """Executa um Gate com até `max_gate_retries` tentativas guiadas pelas diretrizes do Revisor."""
+        diretrizes_texto = ""
+        parecer: Optional[ParecerRevisaoGeralSchema] = None
+
+        for tentativa in range(self.max_gate_retries + 1):
+            suffix = f" (Refatoração #{tentativa})" if tentativa > 0 else ""
+            msg = f"[{titulo_gate}] ({self._rotulo_modelo(model_name)}){suffix}..."
+            logger.info(msg)
+            notify_fn(gate_enum.value, "RUNNING", msg, None)
+            state.gate_atual = gate_enum
+
+            state, parecer = await step_fn(state, diretrizes_texto)
+            state.pareceres_gates[gate_enum.value] = parecer
+
+            if parecer.autorizacao_avanco:
+                notify_fn(gate_enum.value, "DONE", parecer.diagnostico_critico, parecer)
+                return state, True
+
+            if tentativa < self.max_gate_retries:
+                diretrizes_texto = "; ".join(
+                    f"{d.topico_ou_paragrafo}: {d.instrucao_correcao}"
+                    for d in parecer.diretrizes_refatoracao
+                )
+                logger.warning(
+                    "%s reprovado (score %.2f). Iniciando retentativa guiada: %s",
+                    gate_enum.value,
+                    parecer.score_global,
+                    diretrizes_texto,
+                )
+                notify_fn(gate_enum.value, "RETRYING", f"Refatorando conforme diretrizes: {diretrizes_texto}", parecer)
+
+        assert parecer is not None
+        notify_fn(gate_enum.value, "FAILED", parecer.diagnostico_critico, parecer)
+        state.status_geral = fail_status
+        state.refatoracao_pendente = True
+        return state, False
 
     async def executar_pipeline_completo(
         self,
         titulo: str,
         tema: str,
         progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
-        tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO
+        tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO,
     ) -> DocumentoAcademicoState:
         """Executa a máquina de estados completa com supervisão passo a passo."""
         state = DocumentoAcademicoState(titulo=titulo, tema=tema, tipo_documento=tipo_documento)
@@ -64,95 +123,52 @@ class AcademicPipelineOrchestrator:
                     payload["diagnostico"] = parecer.diagnostico_critico
                 progress_callback(payload)
 
-        # -------------------------------------------------------------
-        # Gate 1: Epistemologia e Problematização (GPT-6 Astra)
-        # -------------------------------------------------------------
-        msg_g1 = f"[Gate 1] Epistemologia e Problematizacao ({self.llm_client.api_key and 'GPT-6 Astra' or 'Offline'})..."
-        print(msg_g1)
-        _notify(GateAvaliadoEnum.GATE_1_EPISTEMICO.value, "RUNNING", msg_g1)
-        state.gate_atual = GateAvaliadoEnum.GATE_1_EPISTEMICO
-        state = await self.epistemic_agent.formular_problema_e_hipotese(state, tema)
-        parecer_g1 = self.reviewer.avaliar_gate_1_epistemico(state)
-        state.pareceres_gates[GateAvaliadoEnum.GATE_1_EPISTEMICO.value] = parecer_g1
-        _notify(GateAvaliadoEnum.GATE_1_EPISTEMICO.value, "DONE" if parecer_g1.autorizacao_avanco else "FAILED", parecer_g1.diagnostico_critico, parecer_g1)
-        if not parecer_g1.autorizacao_avanco:
-            state.status_geral = "REPROVADO_GATE_1"
-            state.refatoracao_pendente = True
-            return state
+        async def _gate_1(s: DocumentoAcademicoState, diretrizes: str):
+            s = await self.epistemic_agent.formular_problema_e_hipotese(s, tema, recorte_tematico=diretrizes or None)
+            return s, self.reviewer.avaliar_gate_1_epistemico(s)
 
-        # -------------------------------------------------------------
-        # Gate 2: Revisão Bibliográfica e Precedentes MCP (Gemini 4 Argon)
-        # -------------------------------------------------------------
-        msg_g2 = f"[Gate 2] Revisao Bibliografica RSL e Precedentes MCP ({self.llm_client.api_key and 'Gemini 4 Argon' or 'Offline'})..."
-        print(msg_g2)
-        _notify(GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO.value, "RUNNING", msg_g2)
-        state.gate_atual = GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO
-        state = await self.lit_review_agent.conduzir_revisao_bibliografica(state)
-        parecer_g2 = self.reviewer.avaliar_gate_2_bibliografico(state)
-        state.pareceres_gates[GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO.value] = parecer_g2
-        _notify(GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO.value, "DONE" if parecer_g2.autorizacao_avanco else "FAILED", parecer_g2.diagnostico_critico, parecer_g2)
-        if not parecer_g2.autorizacao_avanco:
-            state.status_geral = "REPROVADO_GATE_2"
-            state.refatoracao_pendente = True
-            return state
+        async def _gate_2(s: DocumentoAcademicoState, _diretrizes: str):
+            s = await self.lit_review_agent.conduzir_revisao_bibliografica(s)
+            return s, self.reviewer.avaliar_gate_2_bibliografico(s)
 
-        # -------------------------------------------------------------
-        # Gate 3: Metodologia e Jurimetria Empírica (GPT-6.1 Sol)
-        # -------------------------------------------------------------
-        msg_g3 = f"[Gate 3] Metodologia e Jurimetria Empirica ({self.llm_client.api_key and 'GPT-6.1 Sol' or 'Offline'})..."
-        print(msg_g3)
-        _notify(GateAvaliadoEnum.GATE_3_METODOLOGICO.value, "RUNNING", msg_g3)
-        state.gate_atual = GateAvaliadoEnum.GATE_3_METODOLOGICO
-        state = await self.methodology_agent.definir_metodologia(state)
-        parecer_g3 = self.reviewer.avaliar_gate_3_metodologico(state)
-        state.pareceres_gates[GateAvaliadoEnum.GATE_3_METODOLOGICO.value] = parecer_g3
-        _notify(GateAvaliadoEnum.GATE_3_METODOLOGICO.value, "DONE" if parecer_g3.autorizacao_avanco else "FAILED", parecer_g3.diagnostico_critico, parecer_g3)
-        if not parecer_g3.autorizacao_avanco:
-            state.status_geral = "REPROVADO_GATE_3"
-            state.refatoracao_pendente = True
-            return state
+        async def _gate_3(s: DocumentoAcademicoState, _diretrizes: str):
+            s = await self.methodology_agent.definir_metodologia(s)
+            return s, self.reviewer.avaliar_gate_3_metodologico(s)
 
-        # -------------------------------------------------------------
-        # Gate 4: Redação Seccional Modular (Claude Fable 5.2)
-        # -------------------------------------------------------------
-        msg_g4 = f"[Gate 4] Redacao Seccional Modular ({self.llm_client.api_key and 'Claude Fable 5.2' or 'Offline'})..."
-        print(msg_g4)
-        _notify(GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value, "RUNNING", msg_g4)
-        state.gate_atual = GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL
-        state = await self.writer_agent.redigir_secoes(state)
-        parecer_g4 = self.reviewer.avaliar_gate_4_redacao_seccional(state)
-        state.pareceres_gates[GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value] = parecer_g4
-        _notify(GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value, "DONE" if parecer_g4.autorizacao_avanco else "FAILED", parecer_g4.diagnostico_critico, parecer_g4)
-        if not parecer_g4.autorizacao_avanco:
-            state.status_geral = "REPROVADO_GATE_4"
-            state.refatoracao_pendente = True
-            return state
+        async def _gate_4(s: DocumentoAcademicoState, _diretrizes: str):
+            s = await self.writer_agent.redigir_secoes(s)
+            return s, self.reviewer.avaliar_gate_4_redacao_seccional(s)
 
-        # -------------------------------------------------------------
-        # Gate 5: Auditoria Anti-Alucinação e Banca Sintética (DeepSeek)
-        # -------------------------------------------------------------
-        msg_g5 = f"[Gate 5] Auditoria Anti-Alucinacao e Banca Sintetica ({self.llm_client.api_key and 'DeepSeek' or 'Offline'})..."
-        print(msg_g5)
-        _notify(GateAvaliadoEnum.GATE_5_CITACOES_BANCA.value, "RUNNING", msg_g5)
-        state.gate_atual = GateAvaliadoEnum.GATE_5_CITACOES_BANCA
-        erros_citacao, parecer_banca = await self.defense_agent.submeter_a_banca_sintetica(state)
-        parecer_g5 = self.reviewer.avaliar_gate_5_citacoes_banca(state, audit_erros=erros_citacao)
-        state.pareceres_gates[GateAvaliadoEnum.GATE_5_CITACOES_BANCA.value] = parecer_g5
-        _notify(GateAvaliadoEnum.GATE_5_CITACOES_BANCA.value, "DONE" if parecer_g5.autorizacao_avanco else "FAILED", parecer_g5.diagnostico_critico, parecer_g5)
-        if not parecer_g5.autorizacao_avanco:
-            state.status_geral = "REPROVADO_GATE_5"
-            state.refatoracao_pendente = True
-            return state
+        async def _gate_5(s: DocumentoAcademicoState, _diretrizes: str):
+            erros_citacao, _parecer_banca = await self.defense_agent.submeter_a_banca_sintetica(s)
+            return s, self.reviewer.avaliar_gate_5_citacoes_banca(s, audit_erros=erros_citacao)
 
-        # -------------------------------------------------------------
-        # Gate 6: Homologação Final para Compilação (Supervisor GPT-6 Astra)
-        # -------------------------------------------------------------
-        msg_g6 = "[Gate 6] Homologacao Final do Revisor Geral..."
-        print(msg_g6)
+        gates = [
+            (GateAvaliadoEnum.GATE_1_EPISTEMICO, "Gate 1 - Epistemologia e Problematização", config.model_supervisor, "REPROVADO_GATE_1", _gate_1),
+            (GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO, "Gate 2 - Revisão Bibliográfica RSL e MCP", config.model_literature, "REPROVADO_GATE_2", _gate_2),
+            (GateAvaliadoEnum.GATE_3_METODOLOGICO, "Gate 3 - Metodologia e Jurimetria Empírica", config.model_methodology, "REPROVADO_GATE_3", _gate_3),
+            (GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL, "Gate 4 - Redação Seccional Modular", config.model_writer, "REPROVADO_GATE_4", _gate_4),
+            (GateAvaliadoEnum.GATE_5_CITACOES_BANCA, "Gate 5 - Auditoria Anti-Alucinação e Banca", config.model_defense, "REPROVADO_GATE_5", _gate_5),
+        ]
+
+        for gate_enum, titulo_gate, model_name, fail_status, step_fn in gates:
+            state, ok = await self._executar_gate_com_retry(
+                state, gate_enum, titulo_gate, model_name, fail_status, step_fn, _notify
+            )
+            if not ok:
+                return state
+
+        msg_g6 = f"[Gate 6] Homologação Final do Revisor Geral ({self._rotulo_modelo(config.model_supervisor)})..."
+        logger.info(msg_g6)
         _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "RUNNING", msg_g6)
         parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)
         state.pareceres_gates[GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value] = parecer_g6
-        _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "DONE" if parecer_g6.autorizacao_avanco else "FAILED", parecer_g6.diagnostico_critico, parecer_g6)
+        _notify(
+            GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value,
+            "DONE" if parecer_g6.autorizacao_avanco else "FAILED",
+            parecer_g6.diagnostico_critico,
+            parecer_g6,
+        )
         if not parecer_g6.autorizacao_avanco:
             state.status_geral = "REPROVADO_GATE_6"
             state.refatoracao_pendente = True

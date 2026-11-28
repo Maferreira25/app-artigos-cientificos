@@ -43,4 +43,3 @@ class PipelineConfig:
         self.templates_dir.mkdir(parents=True, exist_ok=True)
 
 config = PipelineConfig()
-config.ensure_directories()

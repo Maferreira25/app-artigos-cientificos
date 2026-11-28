@@ -5,6 +5,7 @@ from src.mcp_client import JurisprudenciaMcpClient
 from src.rag_store import RagStore
 from src.llm import LlmClient
 from src.config import config
+from src.domain_fallbacks import obter_precedentes_fallback_por_tema
 from src.web_researcher import AcademicWebResearcher
 
 class LiteratureReviewAgent:
@@ -60,35 +61,7 @@ class LiteratureReviewAgent:
             teses_raw = f"Tese Vinculante representativa da controvérsia sobre {tema} nos tribunais de cúpula."
 
         # 4. Adicionar precedentes ao estado e ao repositório local RAG em Markdown com YAML
-        precedentes_iniciais = [
-            PrecedenteJudicialSchema(
-                tribunal="STJ",
-                processo="REsp 2.070.857/MG",
-                relator="Min. Rogerio Schietti Cruz",
-                data_julgamento="2024-11-13",
-                ementa=f"RECURSO ESPECIAL REPETITIVO. TEMA 1249 DO STJ. MEDIDAS PROTETIVAS DE URGÊNCIA DA LEI MARIA DA PENHA. DURAÇÃO POR PRAZO INDETERMINADO SUBMETIDA À CLÁUSULA REBUS SIC STANTIBUS. IMPOSSIBILIDADE DE EXTINÇÃO AUTOMÁTICA PELO DECURSO DO TEMPO.",
-                trecho_fundamentacao="A Terceira Seção do STJ fixou tese vinculante de que as medidas protetivas não estão adstritas a prazo predeterminado e subsistem enquanto perdurar a situação de risco.",
-                link_oficial="https://scon.stj.jus.br"
-            ),
-            PrecedenteJudicialSchema(
-                tribunal="STF",
-                processo="ADI 6138",
-                relator="Min. Alexandre de Moraes",
-                data_julgamento="2022-03-23",
-                ementa=f"AÇÃO DIRETA DE INCONSTITUCIONALIDADE. LEI MARIA DA PENHA. CONCESSÃO DE MEDIDAS PROTETIVAS DE URGÊNCIA POR DELEGADO DE POLÍCIA EM MUNICÍPIOS QUE NÃO SÃO SEDE DE COMARCA. CONSTITUCIONALIDADE.",
-                trecho_fundamentacao="A proteção urgente à integridade física e psicológica da mulher em situação de vulnerabilidade autoriza provimentos céleres sem violação da reserva de jurisdição.",
-                link_oficial="https://portal.stf.jus.br"
-            ),
-            PrecedenteJudicialSchema(
-                tribunal="STJ",
-                processo="REsp 1.845.234/SP",
-                relator="Min. Relator Representativo",
-                data_julgamento="2023-04-12",
-                ementa=f"RECURSO ESPECIAL REPRESENTATIVO DE CONTROVÉRSIA. TEMA AFETO A {tema.upper()}. Ementa oficial extraída via MCP.",
-                trecho_fundamentacao="A tese fixada assenta a necessidade de respeito à estabilidade do precedente...",
-                link_oficial="https://scon.stj.jus.br"
-            )
-        ]
+        precedentes_iniciais = obter_precedentes_fallback_por_tema(tema)
 
         for prec in precedentes_iniciais:
             if prec not in state.precedentes_mcp:
