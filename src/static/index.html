@@ -1412,6 +1412,16 @@
               </div>
 
               <div class="form-group">
+                <label class="form-label" for="gen-idioma">
+                  <span>Idioma do Artigo / Idioma del Artículo</span>
+                </label>
+                <select id="gen-idioma" class="form-input">
+                  <option value="pt" selected>Português (ABNT NBR 6022 / 15287)</option>
+                  <option value="es">Español (Artículo Académico)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
                 <label class="form-label" for="gen-titulo">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="9"></line><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="11" y2="17"></line></svg>
@@ -1828,6 +1838,7 @@
       tema: document.getElementById("gen-tema").value.trim(),
       tipo_documento: tipoRadio ? tipoRadio.value : "ARTIGO_CIENTIFICO",
       recorte_tematico: document.getElementById("gen-recorte").value.trim() || null,
+      idioma: (document.getElementById("gen-idioma") ? document.getElementById("gen-idioma").value : "pt"),
       threshold: parseFloat(document.getElementById("gen-threshold").value || "85.0"),
       gerar_pdf: true,
       gerar_docx: true,
@@ -1968,6 +1979,8 @@
     }
     if (files.md) {
       buttonsHtml += `<a class="btn-dl" href="/api/download/${encodeURIComponent(files.md)}" download>Baixar Markdown</a>`;
+      buttonsHtml += `<button type="button" class="btn-dl" data-md="${escapeHtml(files.md)}" onclick="translatePaper(this.dataset.md, 'es')">Traduzir p/ Espanhol (ES)</button>`;
+      buttonsHtml += `<button type="button" class="btn-dl" data-md="${escapeHtml(files.md)}" onclick="translatePaper(this.dataset.md, 'pt')">Traduzir p/ Português (PT)</button>`;
     }
     if (files.dossie_md) {
       buttonsHtml += `<button type="button" class="btn-dl" data-md="${escapeHtml(files.dossie_md)}" data-title="Dossiê da Banca" onclick="openReader(this.dataset.md, this.dataset.title)">Ler Dossiê da Banca</button>`;
@@ -1978,6 +1991,24 @@
 
     linksEl.innerHTML = buttonsHtml;
     box.classList.remove("hidden");
+  }
+
+  async function translatePaper(filename, destino) {
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename, idioma_destino: destino, gerar_pdf: true, gerar_docx: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Falha ao iniciar tradução.");
+      }
+      const data = await res.json();
+      startJobPolling(data.job_id);
+    } catch (err) {
+      alert("Erro ao traduzir: " + err.message);
+    }
   }
 
   async function loadHistory() {
@@ -2013,6 +2044,8 @@
               <a class="btn-dl pdf-highlight" href="/api/download/${encodeURIComponent(item.files.pdf)}" download>PDF (ABNT)</a>
               <a class="btn-dl" href="/api/download/${encodeURIComponent(item.files.docx)}" download>DOCX</a>
               <a class="btn-dl" href="/api/download/${encodeURIComponent(item.files.md)}" download>Markdown</a>
+              <button type="button" class="btn-dl" data-md="${escapeHtml(item.files.md)}" onclick="translatePaper(this.dataset.md, 'es')">Traduzir ES</button>
+              <button type="button" class="btn-dl" data-md="${escapeHtml(item.files.md)}" onclick="translatePaper(this.dataset.md, 'pt')">Traduzir PT</button>
               ${dossieBtn}
             </div>
           </div>

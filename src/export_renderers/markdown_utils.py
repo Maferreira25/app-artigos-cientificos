@@ -32,17 +32,44 @@ def obter_caminho_gravavel(caminho_base: Path, sufixo_padrao: str = "_abnt_justi
     return caminho_base.with_name(f"{caminho_base.stem}_{int(time.time())}{caminho_base.suffix}")
 
 
+def obter_rotulos_idioma(idioma: str = "pt") -> dict:
+    """Retorna rótulos pré-textuais e de seções canônicas para Português ('pt') ou Espanhol ('es')."""
+    if (idioma or "pt").lower() == "es":
+        return {
+            "resumo": "Resumen",
+            "palavras_chave": "Palabras clave",
+            "abstract": "Abstract",
+            "keywords": "Keywords",
+            "referencias": "Referencias",
+            "introducao": "1. Introducción",
+            "marco": "2. Marco Teórico y Estado del Arte",
+            "metodologia": "3. Metodología y Análisis Empírico",
+            "conclusao": "4. Consideraciones Finales",
+        }
+    return {
+        "resumo": "Resumo",
+        "palavras_chave": "Palavras-chave",
+        "abstract": "Abstract",
+        "keywords": "Keywords",
+        "referencias": "Referências",
+        "introducao": "1. Introdução",
+        "marco": "2. Marco Teórico e Estado da Arte",
+        "metodologia": "3. Metodologia e Análise Empírica",
+        "conclusao": "4. Considerações Finais",
+    }
+
+
 def ordenar_chaves_capitulos(chaves: List[str]) -> List[str]:
     """Garante ordenação canônica estrita para os capítulos do documento (ABNT NBR 6022 / 14724)."""
     def _peso(k: str) -> Tuple[int, str]:
         k_low = k.lower().strip()
-        if k_low.startswith("1.") or "introdução" in k_low or "introducao" in k_low:
+        if k_low.startswith("1.") or "introdução" in k_low or "introducao" in k_low or "introducción" in k_low:
             return (1, k)
         if k_low.startswith("2.") or "marco" in k_low or "referencial" in k_low:
             return (2, k)
-        if k_low.startswith("3.") or "metodologia" in k_low or "análise" in k_low or "analise" in k_low:
+        if k_low.startswith("3.") or "metodologia" in k_low or "metodología" in k_low or "análise" in k_low or "analise" in k_low or "análisis" in k_low:
             return (3, k)
-        if k_low.startswith("4.") or "considerações" in k_low or "consideracoes" in k_low or "conclusão" in k_low or "conclusao" in k_low:
+        if k_low.startswith("4.") or "considerações" in k_low or "consideracoes" in k_low or "consideraciones" in k_low or "conclusão" in k_low or "conclusao" in k_low or "conclusión" in k_low:
             return (4, k)
         m = re.match(r"^(\d+)\.", k_low)
         if m:

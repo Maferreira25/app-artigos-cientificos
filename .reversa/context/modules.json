@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-11-27T23:10:00-03:00",
+  "modules": [
+    {
+      "name": "agents",
+      "path": "src/agents",
+      "purpose": "Revisor Geral (Gatekeeper 1-6) e 5 agentes acadêmicos especialistas",
+      "primary_files": [
+        "src/agents/chief_academic_reviewer.py",
+        "src/agents/epistemic_agent.py",
+        "src/agents/literature_review_agent.py",
+        "src/agents/methodology_agent.py",
+        "src/agents/sectional_writer_agent.py",
+        "src/agents/defense_validator_agent.py"
+      ],
+      "functions": [
+        { "name": "avaliar_gate_1_epistemico", "file": "src/agents/chief_academic_reviewer.py", "params": ["state: DocumentoAcademicoState"], "returns": "ParecerRevisaoGeralSchema", "confidence": "confirmed" },
+        { "name": "avaliar_gate_4_redacao_seccional", "file": "src/agents/chief_academic_reviewer.py", "params": ["state: DocumentoAcademicoState"], "returns": "ParecerRevisaoGeralSchema", "confidence": "confirmed" },
+        { "name": "formular_problema_e_hipotese", "file": "src/agents/epistemic_agent.py", "params": ["state: DocumentoAcademicoState", "tema: str", "recorte_tematico: Optional[str]"], "returns": "Coroutine[DocumentoAcademicoState]", "confidence": "confirmed" },
+        { "name": "conduzir_revisao_bibliografica", "file": "src/agents/literature_review_agent.py", "params": ["state: DocumentoAcademicoState"], "returns": "Coroutine[DocumentoAcademicoState]", "confidence": "confirmed" },
+        { "name": "auditar_citacoes_contra_corpus", "file": "src/agents/defense_validator_agent.py", "params": ["state: DocumentoAcademicoState"], "returns": "List[str]", "confidence": "confirmed" }
+      ],
+      "entities": [],
+      "business_rules": [
+        { "description": "Score global >= 90 sem diretrizes -> APROVADO; >= threshold -> APROVADO_COM_RESSALVAS_MENORES; < threshold -> REJEITADO", "location": "src/agents/chief_academic_reviewer.py:36-44", "confidence": "confirmed" },
+        { "description": "Gate 4 reprova proporção de bullets > 15%, vazamentos de ferramentas ou seção inicial diferente da Introdução", "location": "src/agents/chief_academic_reviewer.py:183-209", "confidence": "confirmed" }
+      ],
+      "dependencies": ["pipeline-core", "clients-and-rag"],
+      "algorithms": ["Matriz multidimensional de 4 critérios", "Auditoria anti-alucinação por regex"],
+      "complexity": "high"
+    },
+    {
+      "name": "pipeline-core",
+      "path": "src",
+      "purpose": "Orquestração de estados, aprimoramento de papers, schemas Pydantic, configuração e fallbacks",
+      "primary_files": [
+        "src/orchestrator.py",
+        "src/improver.py",
+        "src/schemas.py",
+        "src/config.py",
+        "src/domain_fallbacks.py"
+      ],
+      "functions": [
+        { "name": "executar_pipeline_completo", "file": "src/orchestrator.py", "params": ["titulo: str", "tema: str", "progress_callback: Optional[Callable]", "tipo_documento: TipoDocumentoEnum"], "returns": "Coroutine[DocumentoAcademicoState]", "confidence": "confirmed" },
+        { "name": "aprimorar_paper", "file": "src/improver.py", "params": ["caminho_arquivo: Path|str", "titulo_customizado: Optional[str]"], "returns": "Coroutine[Tuple[DocumentoAcademicoState, Dict]]", "confidence": "confirmed" }
+      ],
+      "entities": [
+        { "name": "DocumentoAcademicoState", "fields": [], "confidence": "confirmed" },
+        { "name": "ParecerRevisaoGeralSchema", "fields": [], "confidence": "confirmed" },
+        { "name": "PrecedenteJudicialSchema", "fields": [], "confidence": "confirmed" }
+      ],
+      "business_rules": [
+        { "description": "Gates 1-5 executam até max_gate_retries (padrão 1) retentativas guiadas por diretrizes antes de abortar", "location": "src/orchestrator.py:55-96", "confidence": "confirmed" }
+      ],
+      "dependencies": ["agents", "clients-and-rag", "export-and-import"],
+      "algorithms": ["Loop de retentativa guiada por diretrizes"],
+      "complexity": "high"
+    },
+    {
+      "name": "clients-and-rag",
+      "path": "src",
+      "purpose": "Clientes MCP/LLM/Web e repositório RAG local com higienização",
+      "primary_files": [
+        "src/mcp_client.py",
+        "src/llm.py",
+        "src/web_researcher.py",
+        "src/rag_store.py",
+        "src/sanitizer.py"
+      ],
+      "functions": [
+        { "name": "call_tool", "file": "src/mcp_client.py", "params": ["tool_name: str", "arguments: Dict[str, Any]"], "returns": "Coroutine[str]", "confidence": "confirmed" },
+        { "name": "generate", "file": "src/llm.py", "params": ["model: str", "prompt: str", "system_prompt: Optional[str]"], "returns": "Coroutine[str]", "confidence": "confirmed" },
+        { "name": "pesquisar_tudo", "file": "src/web_researcher.py", "params": ["tema: str", "max_total: int"], "returns": "Coroutine[List[ArtigoCientificoPesquisadoSchema]]", "confidence": "confirmed" },
+        { "name": "sanitizar_texto_academico", "file": "src/sanitizer.py", "params": ["texto: str"], "returns": "str", "confidence": "confirmed" }
+      ],
+      "entities": [],
+      "business_rules": [
+        { "description": "Erro MCP -32602 ou Unknown tool aciona fallback para pesquisar_jurisprudencia", "location": "src/mcp_client.py:61-69", "confidence": "confirmed" },
+        { "description": "HTTP 402 no OpenRouter reduz max_tokens automaticamente com piso de 350", "location": "src/llm.py:62-71", "confidence": "confirmed" }
+      ],
+      "dependencies": ["pipeline-core"],
+      "algorithms": ["Fallback JSON-RPC 2.0", "Reconstrução de abstract invertido OpenAlex", "Deduplicação por título"],
+      "complexity": "medium"
+    },
+    {
+      "name": "export-and-import",
+      "path": "src/export_renderers",
+      "purpose": "Importação de manuscritos (.md/.txt/.docx/.pdf) e exportação ABNT (.md/.docx/.pdf)",
+      "primary_files": [
+        "src/exporter.py",
+        "src/importer.py",
+        "src/export_renderers/markdown_utils.py",
+        "src/export_renderers/docx_renderer.py",
+        "src/export_renderers/pdf_renderer.py",
+        "src/utils/tex_env.py"
+      ],
+      "functions": [
+        { "name": "gerar_markdown_consolidado", "file": "src/exporter.py", "params": ["state: DocumentoAcademicoState"], "returns": "Path", "confidence": "confirmed" },
+        { "name": "compilar_pdf", "file": "src/export_renderers/pdf_renderer.py", "params": ["md_path: Path"], "returns": "Optional[Path]", "confidence": "confirmed" },
+        { "name": "compilar_docx", "file": "src/export_renderers/docx_renderer.py", "params": ["md_path: Path"], "returns": "Optional[Path]", "confidence": "confirmed" },
+        { "name": "parsear_para_estado", "file": "src/importer.py", "params": ["texto_markdown: str", "titulo_fallback: Optional[str]"], "returns": "DocumentoAcademicoState", "confidence": "confirmed" }
+      ],
+      "entities": [],
+      "business_rules": [
+        { "description": "Ordenação canônica ABNT: 1. Introdução -> 2. Marco -> 3. Metodologia -> 4. Considerações/Conclusão", "location": "src/export_renderers/markdown_utils.py:34-51", "confidence": "confirmed" }
+      ],
+      "dependencies": ["pipeline-core", "clients-and-rag"],
+      "algorithms": ["Ordenação canônica ABNT", "Gerador PDF 1.4 nativo em bytes"],
+      "complexity": "high"
+    },
+    {
+      "name": "web-and-cli",
+      "path": "src",
+      "purpose": "Interfaces de usuário CLI (Typer/Rich) e API/SPA Web (FastAPI)",
+      "primary_files": [
+        "src/cli.py",
+        "src/web.py",
+        "src/web_jobs.py",
+        "src/web_history.py"
+      ],
+      "functions": [
+        { "name": "start_generate_paper", "file": "src/web.py", "params": ["req: GeneratePaperRequest", "background_tasks: BackgroundTasks"], "returns": "Dict[str, str]", "confidence": "confirmed" },
+        { "name": "start_improve_paper", "file": "src/web.py", "params": ["arquivo: Optional[UploadFile]", "texto_colado: Optional[str]"], "returns": "Dict[str, str]", "confidence": "confirmed" },
+        { "name": "resolver_caminho_seguro_output", "file": "src/web_history.py", "params": ["filename: str"], "returns": "Path", "confidence": "confirmed" }
+      ],
+      "entities": [
+        { "name": "GeneratePaperRequest", "fields": [], "confidence": "confirmed" }
+      ],
+      "business_rules": [
+        { "description": "Upload limitado a 25 MB e extensões .md/.txt/.markdown/.docx/.pdf", "location": "src/web.py:92-110", "confidence": "confirmed" },
+        { "description": "Download e preview confinados estritamente a config.output_dir", "location": "src/web_history.py:13-24", "confidence": "confirmed" }
+      ],
+      "dependencies": ["pipeline-core", "export-and-import"],
+      "algorithms": [],
+      "complexity": "medium"
+    }
+  ]
+}

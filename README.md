@@ -8,10 +8,10 @@ Desenvolvido segundo a metodologia **Spec-Driven Development (SDD)** do **GitHub
 
 ## 🏛️ Princípios Arquiteturais e Governança
 
-1. **Supervisão Contínua (Supervisor Pattern):** O `chief_academic_reviewer` avalia cada avanço através de 6 Quality Gates eliminatórios com nota de corte mínima de **85.0/100**, incluindo travas estritas contra inversão de capítulos, proporção de bullets (>15%) e vazamentos de depuração.
-2. **Zero Alucinação & Zero Tool Leakage:** Conexão direta com ferramentas MCP via JSON-RPC 2.0, indexação no corpus local com metadados em **YAML Frontmatter** e sanitização determinística para expurgo de logs de APIs, comandos de prompt e ementas brutas coladas.
-3. **Densidade Dialética em Prosa Contínua:** Confrontação de correntes doutrinárias, *overruling*, *distinguishing* e síntese orgânica de precedentes vinculantes (ex.: Tema 1249/STJ) sem formatação esquemática.
-4. **Conformidade ABNT NBR 6022, 6028, 6023 e 14724:** Ordenação canônica inalterável (Seção 1 Introdução $\rightarrow$ Seção 2 Marco Teórico $\rightarrow$ Seção 3 Desenvolvimento $\rightarrow$ Seção 4 Considerações Finais), elementos pré-textuais completos (autoria, filiações, resumo vernáculo, abstract e keywords) e referências contextuais, com exportação automática em Markdown, DOCX e PDF nativo.
+1. **Supervisão Contínua (Supervisor Pattern):** O `chief_academic_reviewer` avalia cada avanço através de 6 Quality Gates com pontuação contínua (`0.0–100.0`) e nota de corte mínima de **85.0/100** (com até 3 ciclos de melhoria incremental quando abaixo de 85.0), incluindo travas estritas contra inversão de capítulos, proporção de bullets (>15%) e vazamentos de depuração.
+2. **Zero Alucinação & Acervo Remoto:** Conexão direta com ferramentas MCP via JSON-RPC 2.0, armazenamento RAG remoto em **Supabase Storage + Qdrant Cloud** (sem banco local) e sanitização determinística para expurgo de logs de APIs, comandos de prompt e ementas brutas coladas.
+3. **Densidade Dialética & Suporte Bilíngue (PT/ES):** Confrontação de correntes doutrinárias, *overruling*, *distinguishing* e síntese orgânica de precedentes vinculantes em Português (`pt`) ou Espanhol (`es`), com tradução integrada (`POST /api/translate`).
+4. **Conformidade ABNT & Persistência Local Portátil:** Ordenação canônica (Seção 1 Introdução $\rightarrow$ Seção 2 Marco Teórico $\rightarrow$ Seção 3 Desenvolvimento $\rightarrow$ Seção 4 Considerações Finais), exportação em Markdown, DOCX e PDF nativo, e histórico de jobs persistido em SQLite local (últimos 50 registros).
 
 ---
 

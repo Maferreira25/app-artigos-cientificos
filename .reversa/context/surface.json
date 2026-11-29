@@ -1,0 +1,57 @@
+{
+  "generated_at": "2026-11-27T22:58:10-03:00",
+  "project_root": "D:/App_Artigos_Cientificos_Oficial/app-artigos-cientificos",
+  "languages": [
+    { "name": "Python", "extensions": [".py"], "file_count": 38 },
+    { "name": "Markdown", "extensions": [".md"], "file_count": 20 },
+    { "name": "HTML", "extensions": [".html"], "file_count": 1 },
+    { "name": "LaTeX", "extensions": [".latex"], "file_count": 1 }
+  ],
+  "primary_language": "Python",
+  "frameworks": [
+    { "name": "FastAPI", "version": ">=0.110.0", "source": "pyproject.toml" },
+    { "name": "Pydantic", "version": ">=2.6.0", "source": "pyproject.toml" },
+    { "name": "Typer", "version": ">=0.9.0", "source": "pyproject.toml" },
+    { "name": "HTTPX", "version": ">=0.27.0", "source": "pyproject.toml" }
+  ],
+  "package_manager": "pip / setuptools",
+  "entry_points": [
+    { "path": "src/cli.py", "type": "cli_entry" },
+    { "path": "src/web.py", "type": "server_entry" }
+  ],
+  "config_files": [
+    "pyproject.toml",
+    ".env.example",
+    ".envexemplo",
+    "src/config.py",
+    ".cursorrules",
+    "AGENTS.md"
+  ],
+  "ci_cd": [],
+  "database_hints": [],
+  "test_framework": "pytest",
+  "test_file_count": 11,
+  "modules": [
+    "agents",
+    "pipeline-core",
+    "clients-and-rag",
+    "export-and-import",
+    "web-and-cli"
+  ],
+  "total_files": 73,
+  "organization_suggestion": {
+    "granularity": "hybrid",
+    "rationale": "Coexistem rotas HTTP/CLI centralizadas (src/web.py, src/cli.py) e módulos de domínio bem definidos (src/agents/, src/export_renderers/).",
+    "signals": [
+      { "type": "centralized_routing", "evidence": ["src/web.py", "src/cli.py"] },
+      { "type": "domain_folders", "evidence": ["src/agents/", "src/export_renderers/", "src/utils/"] }
+    ],
+    "features": [
+      "geracao-pipeline-6-gates",
+      "aprimoramento-papers",
+      "pesquisa-mcp-e-web",
+      "exportacao-abnt-pdf-docx",
+      "interface-web-e-cli"
+    ]
+  }
+}

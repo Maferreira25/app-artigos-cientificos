@@ -22,9 +22,12 @@ from src.web_jobs import (
     GATE_ORDER,
     JOBS_STORE,
     GeneratePaperRequest,
+    TranslatePaperRequest,
     criar_job,
+    obter_job,
     executar_job_geracao,
     executar_job_melhoria,
+    executar_job_traducao,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,12 +63,16 @@ async def index_page():
 @app.get("/api/config")
 async def get_system_config():
     """Retorna informações de configuração dos modelos e servidor MCP para exibição no painel."""
-    store = RagStore()
-    docs = store.listar_documentos()
+    try:
+        store = RagStore()
+        docs = store.listar_documentos()
+        corpus_count = len(docs)
+    except Exception:
+        corpus_count = 0
     return {
         "mcp_url": config.mcp_url,
         "approval_threshold": config.approval_threshold,
-        "corpus_count": len(docs),
+        "corpus_count": corpus_count,
         "models": {
             "supervisor": config.model_supervisor,
             "literature": config.model_literature,
@@ -153,10 +160,31 @@ async def start_improve_paper(
 @app.get("/api/jobs/{job_id}")
 async def get_job_status(job_id: str):
     """Consulta o andamento em tempo real dos 6 Quality Gates e resultado de um job."""
-    job = JOBS_STORE.get(job_id)
+    job = obter_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job não encontrado.")
     return job
+
+
+@app.post("/api/translate")
+async def translate_output_paper(req: TranslatePaperRequest, background_tasks: BackgroundTasks):
+    """Traduz um manuscrito Markdown gerado em output/ entre Português ('pt') e Espanhol ('es')."""
+    dest = (req.idioma_destino or "").lower().strip()
+    if dest not in ("pt", "es"):
+        raise HTTPException(status_code=400, detail="Idioma destino inválido. Use 'pt' ou 'es'.")
+    target = _resolver_caminho_seguro_output(req.filename)
+    if not target.exists() or target.suffix.lower() != ".md":
+        raise HTTPException(status_code=404, detail="Documento Markdown não encontrado para tradução.")
+    job_id = criar_job(
+        mode="TRANSLATE",
+        titulo=f"{target.stem} ({dest.upper()})",
+        tema="Tradução Acadêmica PT/ES",
+        threshold=config.approval_threshold,
+        initial_log=f"Iniciando tradução de '{target.name}' para '{dest}'...",
+        idioma=dest,
+    )
+    background_tasks.add_task(executar_job_traducao, job_id, req, target)
+    return {"job_id": job_id, "status": "QUEUED"}
 
 
 @app.get("/api/history")

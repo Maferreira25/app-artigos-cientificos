@@ -41,9 +41,11 @@ async def test_improver_fluxo_completo(tmp_path):
         encoding="utf-8"
     )
 
+    from src.rag_store import RagStore
     improver = AcademicPaperImprover(
         llm_client=LlmClient(api_key=""), # modo offline determinístico
         mcp_client=JurisprudenciaMcpClient(mcp_url="http://mock-mcp:8787"),
+        rag_store=RagStore(storage_dir=tmp_path / "corpus"),
         threshold=85.0
     )
 

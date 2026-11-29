@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: StrictoSensu AI — Plataforma de Artigos e Teses de Doutorado
+  version: 1.3.0
+paths:
+  /:
+    get:
+      summary: Serve a interface web principal (SPA)
+      responses:
+        "200":
+          description: HTML da interface
+        "404":
+          description: index.html não encontrado
+  /api/config:
+    get:
+      summary: Retorna configuração de modelos, MCP e Gates
+      responses:
+        "200":
+          description: Configuração atual
+  /api/generate:
+    post:
+      summary: Inicia job assíncrono de geração do zero
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, tema]
+              properties:
+                titulo: { type: string, minLength: 5 }
+                tema: { type: string, minLength: 5 }
+                tipo_documento: { type: string, enum: [ARTIGO_CIENTIFICO, PROJETO_TESE] }
+                recorte_tematico: { type: string, nullable: true }
+                threshold: { type: number, minimum: 50.0, maximum: 100.0, default: 85.0 }
+                gerar_pdf: { type: boolean, default: true }
+                gerar_docx: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Job enfileirado (job_id, status)
+  /api/improve:
+    post:
+      summary: Inicia job assíncrono para elevar paper existente
+      responses:
+        "200":
+          description: Job enfileirado
+        "400":
+          description: Arquivo inválido ou texto insuficiente
+        "413":
+          description: Arquivo excede 25 MB
+  /api/jobs/{job_id}:
+    get:
+      summary: Consulta progresso em tempo real dos Gates e resultado
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Estado do job
+        "404":
+          description: Job não encontrado
+  /api/history:
+    get:
+      summary: Lista papers e dossiês gerados em output/
+      responses:
+        "200":
+          description: Lista de itens
+  /api/preview/{filename}:
+    get:
+      summary: Retorna conteúdo Markdown de output/
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Conteúdo Markdown
+        "400":
+          description: Caminho inválido
+        "404":
+          description: Arquivo não encontrado
+  /api/download/{filename}:
+    get:
+      summary: Baixa .md, .docx ou .pdf (compilando sob demanda se necessário)
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Arquivo binário ou Markdown
+        "400":
+          description: Formato ou caminho inválido
+        "404":
+          description: Arquivo não encontrado

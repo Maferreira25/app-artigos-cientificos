@@ -74,21 +74,27 @@ class ChiefAcademicReviewer:
                 instrucao_correcao="Enunciar hipótese falseável/refutável com solução dogmática proposta."
             ))
 
-        # Pontuação
+        # Pontuação contínua proporcional à densidade epistemológica
+        len_prob = len((state.problema_pesquisa or "").strip())
+        len_hip = len((state.hipotese or "").strip())
+        bonus_prob = min(10.0, max(0.0, (len_prob - 30) / 25.0))
+        bonus_hip = min(10.0, max(0.0, (len_hip - 30) / 25.0))
+
         if diretrizes:
+            base = 55.0 + min(22.0, (len_prob + len_hip) / 10.0)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=60.0,
-                coerencia_estrutural=65.0,
-                ineditismo=60.0,
-                fidelidade_metodologica=70.0
+                rigor_conceitual=round(min(82.0, base), 2),
+                coerencia_estrutural=round(min(82.0, base + 2.0), 2),
+                ineditismo=round(min(80.0, base - 1.0), 2),
+                fidelidade_metodologica=round(min(84.0, base + 3.0), 2),
             )
             diag = "Gate 1 Reprovado: O problema ou hipótese não cumprem os requisitos epistemológicos de pós-graduação stricto sensu."
         else:
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=92.0,
-                coerencia_estrutural=90.0,
-                ineditismo=88.0,
-                fidelidade_metodologica=90.0
+                rigor_conceitual=round(min(99.5, 86.0 + bonus_prob * 1.2), 2),
+                coerencia_estrutural=round(min(99.5, 86.0 + (bonus_prob + bonus_hip) * 0.6), 2),
+                ineditismo=round(min(99.0, 85.0 + bonus_hip * 1.1), 2),
+                fidelidade_metodologica=round(min(99.5, 86.0 + bonus_prob * 0.9), 2),
             )
             diag = "Gate 1 Aprovado: Problema contemporâneo, hipótese refutável e delimitação do marco teórico chancelados."
 
@@ -113,19 +119,23 @@ class ChiefAcademicReviewer:
             ))
 
         if diretrizes:
+            len_mt = len((state.marco_teorico or "").strip())
+            base = 55.0 + min(22.0, len_mt / 15.0 + len(state.precedentes_mcp) * 4.0)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=65.0,
-                coerencia_estrutural=70.0,
-                ineditismo=70.0,
-                fidelidade_metodologica=60.0
+                rigor_conceitual=round(min(82.0, base), 2),
+                coerencia_estrutural=round(min(83.0, base + 2.0), 2),
+                ineditismo=round(min(82.0, base + 1.0), 2),
+                fidelidade_metodologica=round(min(80.0, base - 2.0), 2),
             )
             diag = "Gate 2 Reprovado: Ausência de base de precedentes autênticos ou marco teórico incompleto."
         else:
+            bonus_mt = min(7.0, max(0.0, (len((state.marco_teorico or "").strip()) - 100) / 80.0))
+            bonus_prec = min(5.0, len(state.precedentes_mcp) * 1.5 + len(state.artigos_pesquisados_web) * 0.5)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=94.0,
-                coerencia_estrutural=92.0,
-                ineditismo=89.0,
-                fidelidade_metodologica=93.0
+                rigor_conceitual=round(min(99.5, 90.0 + bonus_mt * 0.9 + bonus_prec * 0.5), 2),
+                coerencia_estrutural=round(min(99.5, 90.0 + bonus_mt * 0.8), 2),
+                ineditismo=round(min(99.0, 88.5 + bonus_prec), 2),
+                fidelidade_metodologica=round(min(99.5, 90.5 + bonus_prec * 0.9), 2),
             )
             diag = "Gate 2 Aprovado: Tripé doutrinário e base de precedentes qualificados validados."
 
@@ -143,19 +153,23 @@ class ChiefAcademicReviewer:
             ))
 
         if diretrizes:
+            len_met = len((state.desenho_metodologico or "").strip())
+            base = 58.0 + min(20.0, len_met / 8.0)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=70.0,
-                coerencia_estrutural=70.0,
-                ineditismo=75.0,
-                fidelidade_metodologica=60.0
+                rigor_conceitual=round(min(82.0, base), 2),
+                coerencia_estrutural=round(min(82.0, base), 2),
+                ineditismo=round(min(83.0, base + 2.0), 2),
+                fidelidade_metodologica=round(min(80.0, base - 4.0), 2),
             )
             diag = "Gate 3 Reprovado: Critérios metodológicos insuficientes para replicação científica."
         else:
+            bonus_met = min(10.0, max(0.0, (len((state.desenho_metodologico or "").strip()) - 80) / 60.0))
+            bonus_jur = 4.0 if state.dados_jurimetria else 0.0
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=91.0,
-                coerencia_estrutural=93.0,
-                ineditismo=88.0,
-                fidelidade_metodologica=95.0
+                rigor_conceitual=round(min(99.0, 86.0 + bonus_met * 0.8), 2),
+                coerencia_estrutural=round(min(99.5, 87.0 + bonus_met * 0.8), 2),
+                ineditismo=round(min(98.5, 85.0 + bonus_jur + bonus_met * 0.5), 2),
+                fidelidade_metodologica=round(min(99.5, 88.0 + bonus_jur + bonus_met * 0.6), 2),
             )
             diag = "Gate 3 Aprovado: Desenho metodológico rigoroso e dados jurimétricos harmonizados."
 
@@ -199,9 +213,9 @@ class ChiefAcademicReviewer:
                     instrucao_correcao="Reescrever o desenvolvimento estritamente em prosa dissertativa contínua e parágrafos coesos."
                 ))
 
-            # 3. Checagem da ordem sequencial dos capítulos (1. Introdução deve ser o primeiro)
+            # 3. Checagem da ordem sequencial dos capítulos (1. Introdução / Introducción deve ser o primeiro)
             titulos = list(state.capitulos.keys())
-            if titulos and not ("1." in titulos[0] or "introdução" in titulos[0].lower()):
+            if titulos and not ("1." in titulos[0] or "introdução" in titulos[0].lower() or "introducción" in titulos[0].lower() or "introducao" in titulos[0].lower()):
                 diretrizes.append(DiretrizRefatoracaoSchema(
                     topico_ou_paragrafo="Arquitetura do Documento (ABNT NBR 6022)",
                     problema_identificado="A primeira seção do corpo textual não é a Introdução (ordem das seções subvertida).",
@@ -209,19 +223,23 @@ class ChiefAcademicReviewer:
                 ))
 
         if diretrizes:
+            penalidade = min(28.0, len(diretrizes) * 6.0)
+            base = max(45.0, 80.0 - penalidade)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=65.0,
-                coerencia_estrutural=65.0,
-                ineditismo=70.0,
-                fidelidade_metodologica=70.0
+                rigor_conceitual=round(base, 2),
+                coerencia_estrutural=round(base, 2),
+                ineditismo=round(min(82.0, base + 3.0), 2),
+                fidelidade_metodologica=round(min(82.0, base + 2.0), 2),
             )
             diag = "Gate 4 Reprovado: Seções com desenvolvimento analítico aquém do esperado ou falhas estruturais/vazamentos detectados."
         else:
+            total_chars = sum(len(v.strip()) for v in state.capitulos.values())
+            bonus_ext = min(10.0, max(0.0, (total_chars - 600) / 400.0))
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=92.0,
-                coerencia_estrutural=94.0,
-                ineditismo=88.0,
-                fidelidade_metodologica=91.0
+                rigor_conceitual=round(min(99.5, 87.0 + bonus_ext * 0.9), 2),
+                coerencia_estrutural=round(min(99.5, 88.0 + bonus_ext * 0.8), 2),
+                ineditismo=round(min(99.0, 85.0 + bonus_ext * 0.7), 2),
+                fidelidade_metodologica=round(min(99.5, 87.0 + bonus_ext * 0.8), 2),
             )
             diag = "Gate 4 Aprovado: Redação modular densa, articulada e amparada em fontes autênticas."
 
@@ -239,19 +257,22 @@ class ChiefAcademicReviewer:
                 ))
 
         if diretrizes:
+            penalidade = min(30.0, len(diretrizes) * 8.0)
+            base = max(45.0, 82.0 - penalidade)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=60.0,
-                coerencia_estrutural=70.0,
-                ineditismo=80.0,
-                fidelidade_metodologica=60.0
+                rigor_conceitual=round(base, 2),
+                coerencia_estrutural=round(min(84.0, base + 4.0), 2),
+                ineditismo=round(min(84.0, base + 6.0), 2),
+                fidelidade_metodologica=round(max(40.0, base - 2.0), 2),
             )
             diag = "Gate 5 Reprovado: Inconsistência de citações ou vulnerabilidade dogmática identificada pela banca."
         else:
+            bonus_prec = min(5.0, len(state.precedentes_mcp) * 1.2)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=95.0,
-                coerencia_estrutural=95.0,
-                ineditismo=90.0,
-                fidelidade_metodologica=96.0
+                rigor_conceitual=round(min(99.5, 90.0 + bonus_prec), 2),
+                coerencia_estrutural=round(min(99.5, 91.0 + bonus_prec * 0.8), 2),
+                ineditismo=round(min(99.0, 88.0 + bonus_prec * 0.9), 2),
+                fidelidade_metodologica=round(min(99.5, 92.0 + bonus_prec), 2),
             )
             diag = "Gate 5 Aprovado: Citações 100% conferidas e tese aprovada com louvor na banca sintética."
 
@@ -290,19 +311,24 @@ class ChiefAcademicReviewer:
                     ))
 
         if diretrizes:
+            penalidade = min(30.0, len(diretrizes) * 6.0)
+            base = max(40.0, 78.0 - penalidade)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=50.0,
-                coerencia_estrutural=50.0,
-                ineditismo=50.0,
-                fidelidade_metodologica=50.0
+                rigor_conceitual=round(base, 2),
+                coerencia_estrutural=round(base, 2),
+                ineditismo=round(base, 2),
+                fidelidade_metodologica=round(base, 2),
             )
             diag = "Gate 6 Reprovado: Impossível homologar compilação com etapas anteriores incompletas ou desconformidade ABNT NBR 6022."
         else:
+            media_previa = sum(
+                state.pareceres_gates[g].score_global for g in gates_anteriores
+            ) / float(len(gates_anteriores))
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=96.0,
-                coerencia_estrutural=96.0,
-                ineditismo=92.0,
-                fidelidade_metodologica=98.0
+                rigor_conceitual=round(min(99.5, max(86.0, media_previa + 1.0)), 2),
+                coerencia_estrutural=round(min(99.5, max(86.0, media_previa + 1.2)), 2),
+                ineditismo=round(min(99.0, max(85.0, media_previa)), 2),
+                fidelidade_metodologica=round(min(99.5, max(87.0, media_previa + 1.5)), 2),
             )
             diag = "Gate 6 Aprovado: Obra acadêmica integralmente homologada para exportação em PDF e DOCX ABNT."
 

@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal
 from pydantic import BaseModel, Field, field_validator
 
 class GateAvaliadoEnum(str, Enum):
@@ -81,6 +81,7 @@ class DocumentoAcademicoState(BaseModel):
     """Estado global compartilhado entre os nós de agentes do pipeline."""
     titulo: str = ""
     tema: str = ""
+    idioma: Literal["pt", "es"] = "pt"
     tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO
     autores: List[str] = Field(default_factory=lambda: [
         "Pesquisador Acadêmico (Doutorando em Direito)",
@@ -109,4 +110,5 @@ class DocumentoAcademicoState(BaseModel):
     gate_atual: GateAvaliadoEnum = GateAvaliadoEnum.GATE_1_EPISTEMICO
     status_geral: str = "EM_ANDAMENTO"
     refatoracao_pendente: bool = False
+    ciclos_refinamento: int = 0
 

@@ -11,6 +11,7 @@ from src.export_renderers import (
     REPORTLAB_AVAILABLE,
     limpar_markdown_inline,
     obter_caminho_gravavel,
+    obter_rotulos_idioma,
     ordenar_chaves_capitulos,
     gerar_referencias_tematicas,
 )
@@ -106,6 +107,7 @@ class AcademicExporter:
             "Artigo Científico de Periódico Qualis A (ABNT NBR 6022)"
         )
 
+        rotulos = obter_rotulos_idioma(getattr(state, "idioma", "pt"))
         linhas = [
             f"# {state.titulo or ('Projeto de Tese de Doutoramento' if is_tese else 'Artigo Científico')}",
             "",
@@ -119,17 +121,17 @@ class AcademicExporter:
             "",
             "---",
             "",
-            "## Resumo",
+            f"## {rotulos['resumo']}",
             resumo_texto,
             "",
-            f"**Palavras-chave:** {palavras_chave_str}",
+            f"**{rotulos['palavras_chave']}:** {palavras_chave_str}",
             "",
             "---",
             "",
-            f"## Abstract: {titulo_en}",
+            f"## {rotulos['abstract']}: {titulo_en}",
             abstract_texto,
             "",
-            f"**Keywords:** {keywords_str}",
+            f"**{rotulos['keywords']}:** {keywords_str}",
             "",
             "---",
             ""
@@ -146,14 +148,14 @@ class AcademicExporter:
                     linhas.append(texto_limpo.strip())
                 linhas.append("\n---\n")
 
-        if state.conclusao and not any("conclus" in k.lower() or "considerações" in k.lower() for k in chaves_ordenadas):
+        if state.conclusao and not any("conclus" in k.lower() or "considerações" in k.lower() or "consideraciones" in k.lower() for k in chaves_ordenadas):
             texto_limpo_conc = sanitizar_texto_academico(state.conclusao)
             if texto_limpo_conc:
-                linhas.append(f"# 4. Considerações Finais e Perspectivas Epistemológicas\n\n{texto_limpo_conc.strip()}")
+                linhas.append(f"# {rotulos['conclusao']}\n\n{texto_limpo_conc.strip()}")
                 linhas.append("\n---\n")
 
         referencias = gerar_referencias_tematicas(state)
-        linhas.append("# Referências")
+        linhas.append(f"# {rotulos['referencias']}")
         linhas.append("")
         for ref in referencias:
             linhas.append(ref)

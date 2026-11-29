@@ -3,6 +3,7 @@ from src.export_renderers.pdf_renderer import PdfRenderer, REPORTLAB_AVAILABLE
 from src.export_renderers.markdown_utils import (
     limpar_markdown_inline,
     obter_caminho_gravavel,
+    obter_rotulos_idioma,
     ordenar_chaves_capitulos,
     gerar_referencias_tematicas,
 )
@@ -14,6 +15,7 @@ __all__ = [
     "REPORTLAB_AVAILABLE",
     "limpar_markdown_inline",
     "obter_caminho_gravavel",
+    "obter_rotulos_idioma",
     "ordenar_chaves_capitulos",
     "gerar_referencias_tematicas",
 ]

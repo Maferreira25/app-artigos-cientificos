@@ -118,24 +118,51 @@ class AcademicPaperImprover:
 
         # 2.1 Consulta de Precedentes e Teses Vinculantes no MCP Cloudflare
         precedentes_mcp_raw = ""
+        mcp_respondeu_real = False
         try:
             precedentes_mcp_raw = await self.mcp_client.buscar_teses_vinculantes(state.tema)
+            if precedentes_mcp_raw and precedentes_mcp_raw.strip():
+                mcp_respondeu_real = True
         except Exception as exc:
             logger.warning("Falha ao consultar teses vinculantes no MCP para '%s': %s", state.tema, exc)
             precedentes_mcp_raw = f"Teses Vinculantes oficiais e precedentes repetitivos sobre '{state.tema}'."
 
-        # Registrar precedente autêntico do MCP no corpus para sanar citações
-        precedente_autentico = PrecedenteJudicialSchema(
-            tribunal="STJ",
-            processo="REsp 1.845.234/SP",
-            relator="Min. Relator Representativo",
-            data_julgamento="2023-04-12",
-            ementa=f"RECURSO ESPECIAL REPRESENTATIVO DE CONTROVÉRSIA. TEMA AFETO A {state.tema.upper()}.",
-            trecho_fundamentacao="A tese fixada assenta a imperatividade de respeito à confiança legítima e integridade sistêmica.",
-            link_oficial="https://jurisprudenciaia-mcp.michel-aires2012.workers.dev"
+        # Extrair precedentes reais retornados pelo MCP (sem hardcode de protótipo REsp 1.845.234/SP)
+        import re as _re
+        processos_encontrados = _re.findall(
+            r"\b(?:REsp|AREsp|RE|ADI|ADC|ADPF|RMS|HC)\s+[\d\.]+(?:/[A-Z]{2})?",
+            precedentes_mcp_raw or "",
         )
-        if precedente_autentico not in state.precedentes_mcp:
-            state.precedentes_mcp.append(precedente_autentico)
+        if mcp_respondeu_real and processos_encontrados:
+            for proc in dict.fromkeys(processos_encontrados):
+                trib = "STF" if proc.startswith(("RE ", "ADI", "ADC", "ADPF")) else "STJ"
+                prec_real = PrecedenteJudicialSchema(
+                    tribunal=trib,
+                    processo=proc,
+                    relator="Relatoria via JurisprudênciaIA MCP",
+                    data_julgamento="2024-01-01",
+                    ementa=precedentes_mcp_raw[:400],
+                    trecho_fundamentacao=precedentes_mcp_raw[:250],
+                    link_oficial=config.mcp_url,
+                )
+                if prec_real not in state.precedentes_mcp:
+                    state.precedentes_mcp.append(prec_real)
+                safe_id = _re.sub(r"[^a-zA-Z0-9_-]", "-", proc.lower()).strip("-")
+                self.rag_store.salvar_documento(
+                    f"mcp-{safe_id}",
+                    {"id": f"mcp-{safe_id}", "tipo": "acordao_precedente", "tribunal": trib, "processo": proc},
+                    f"# {proc}\n\n{precedentes_mcp_raw}",
+                )
+        elif not state.precedentes_mcp:
+            from src.domain_fallbacks import obter_precedentes_fallback_por_tema
+            for prec_fb in obter_precedentes_fallback_por_tema(state.tema):
+                state.precedentes_mcp.append(prec_fb)
+                safe_id = _re.sub(r"[^a-zA-Z0-9_-]", "-", prec_fb.processo.lower()).strip("-")
+                self.rag_store.salvar_documento(
+                    f"fallback-{safe_id}",
+                    {"id": f"fallback-{safe_id}", "tipo": "acordao_precedente", "tribunal": prec_fb.tribunal, "processo": prec_fb.processo},
+                    f"# {prec_fb.processo}\n\n{prec_fb.ementa}",
+                )
 
         # Garantir marco teórico de alto nível se ausente no paper original
         if not state.marco_teorico or len(state.marco_teorico.strip()) < 100:
@@ -147,18 +174,6 @@ class AcademicPaperImprover:
                 f"na calibragem temporal das mutações jurisprudenciais e na superação de entendimentos consolidados.\n\n"
                 f"Teses Vinculantes Oficiais Integradas via MCP:\n{precedentes_mcp_raw}\n"
             )
-
-        # Salvar no corpus RAG
-        doc_meta = {
-            "id": "stj-resp-1845234-sp",
-            "tipo": "acordao_precedente",
-            "tribunal": precedente_autentico.tribunal,
-            "processo": precedente_autentico.processo,
-            "relator": precedente_autentico.relator,
-            "data_julgamento": precedente_autentico.data_julgamento,
-            "fonte_mcp": "JurisprudenciaIA Cloudflare Workers"
-        }
-        self.rag_store.salvar_documento(doc_meta["id"], doc_meta, f"# {precedente_autentico.processo}\n\n{precedente_autentico.ementa}")
         _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Fase 2/3: Refatorando seções com {config.model_writer}...")
 
         # 2.2 Refatoração Seccional
@@ -222,9 +237,16 @@ class AcademicPaperImprover:
         # Indexar referências jurisprudenciais consolidadas da refatoração no corpus RAG
         processo_regex = re.compile(r'\b(REsp|AREsp|RE|ADI|ADC|ADPF|RMS|HC)\s+[\d\.\/\-A-Z]+', re.IGNORECASE)
         citacoes_refatoradas = [m.group(0) for m in processo_regex.finditer(" ".join(novos_capitulos.values()))]
+        prec_ref = state.precedentes_mcp[0] if state.precedentes_mcp else None
+        doc_meta = {
+            "id": "improver-corpus-consolidado",
+            "tipo": "acordao_precedente",
+            "tribunal": prec_ref.tribunal if prec_ref else "STJ",
+            "processo": prec_ref.processo if prec_ref else state.tema,
+        }
         corpus_consolidado = (
-            f"# {precedente_autentico.processo}\n\n"
-            f"{precedente_autentico.ementa}\n\n"
+            f"# {prec_ref.processo if prec_ref else state.tema}\n\n"
+            f"{prec_ref.ementa if prec_ref else ''}\n\n"
             f"## Consulta JurisprudenciaIA MCP\n{precedentes_mcp_raw}\n\n"
             f"## Precedentes Qualificados Citados\n" + "\n".join(citacoes_refatoradas)
         )

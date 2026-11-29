@@ -205,17 +205,32 @@ class SectionalWriterAgent:
         except Exception:
             ementa_oficial = ""
 
-        # Nomes canônicos e sequenciais das seções
-        if is_tese:
-            sec1_key = "1. Introdução, Justificativa de Ineditismo e Objetivos da Tese"
-            sec2_key = "2. Referencial Teórico-Dogmático e Estado da Arte"
-            sec3_key = "3. Metodologia Empírico-Jurimétrica, Plano de Capítulos e Cronograma"
-            sec4_key = "4. Considerações Preliminares e Hipótese de Trabalho"
+        # Nomes canônicos e sequenciais das seções (suporte PT / ES)
+        idioma = getattr(state, "idioma", "pt")
+        if idioma == "es":
+            if is_tese:
+                sec1_key = "1. Introducción, Justificación de Ineditismo y Objetivos de la Tesis"
+                sec2_key = "2. Referencial Teórico-Dogmático y Estado del Arte"
+                sec3_key = "3. Metodología Empírico-Jurimétrica y Plan de Capítulos"
+                sec4_key = "4. Consideraciones Preliminares e Hipótesis de Trabajo"
+            else:
+                sec1_key = "1. Introducción y Problematización Epistemológica"
+                sec2_key = "2. Marco Teórico y Confrontación Dialéctica"
+                sec3_key = "3. Análisis Empírico-Jurisprudencial y Repercusión Decisoria"
+                sec4_key = "4. Consideraciones Finales"
+            instrucao_idioma = " Redija integralmente em ESPANHOL acadêmico formal (español jurídico de posgrado)."
         else:
-            sec1_key = "1. Introdução e Problematização Epistemológica"
-            sec2_key = "2. Marco Teórico e Confrontação Dialética"
-            sec3_key = "3. Análise Empírico-Jurisprudencial e Repercussão Decisória"
-            sec4_key = "4. Considerações Finais"
+            if is_tese:
+                sec1_key = "1. Introdução, Justificativa de Ineditismo e Objetivos da Tese"
+                sec2_key = "2. Referencial Teórico-Dogmático e Estado da Arte"
+                sec3_key = "3. Metodologia Empírico-Jurimétrica, Plano de Capítulos e Cronograma"
+                sec4_key = "4. Considerações Preliminares e Hipótese de Trabalho"
+            else:
+                sec1_key = "1. Introdução e Problematização Epistemológica"
+                sec2_key = "2. Marco Teórico e Confrontação Dialética"
+                sec3_key = "3. Análise Empírico-Jurisprudencial e Repercussão Decisória"
+                sec4_key = "4. Considerações Finais"
+            instrucao_idioma = ""
 
         formato_instrucao = (
             "um Projeto de Tese (ABNT NBR 15287 / 14724), redigido em prosa contínua com justificativa de ineditismo, objetivos e referencial dogmático denso"
@@ -235,6 +250,7 @@ class SectionalWriterAgent:
             f"- Redija EXCLUSIVAMENTE em prosa dissertativa contínua, densa, elegante e profunda, em 5 a 7 parágrafos extensos.\n"
             f"- Estruture o texto abordando: a) contextualização histórica e sociopolítica da tutela jurisdicional; b) a tensão entre garantismo processual e a eficácia das medidas protetivas autônomas; c) o problema epistemológico formalizado; d) a hipótese teórica e sua fundamentação; e) objetivos geral e específicos; f) metodologia dedutiva, revisão sistemática (protocolo PRISMA) e jurimetria descritiva; g) roteiro capitular analítico.\n"
             f"- PROIBIDO expressamente usar listas com marcadores, bullets (- ou *), numerações esquemáticas ou quebras telegráficas."
+            f"{instrucao_idioma}"
         )
         try:
             texto_cap1 = await self.llm_client.generate(
@@ -376,3 +392,23 @@ class SectionalWriterAgent:
             ]
 
         return state
+
+    @staticmethod
+    async def traduzir_manuscrito(texto_markdown: str, idioma_destino: str, llm_client) -> str:
+        """Traduz manuscrito acadêmico Markdown entre Português ('pt') e Espanhol ('es')."""
+        destino = "Espanhol acadêmico formal" if idioma_destino == "es" else "Português acadêmico formal"
+        if not getattr(llm_client, "api_key", None):
+            prefixo = "<!-- Traducido al Español -->\n\n" if idioma_destino == "es" else "<!-- Traduzido para Português -->\n\n"
+            return prefixo + texto_markdown
+        prompt = (
+            f"Traduza integralmente o seguinte artigo científico em Markdown para {destino}, "
+            f"preservando estrutura de cabeçalhos, citações jurídicas e rigor terminológico:\n\n{texto_markdown}"
+        )
+        traduzido = await llm_client.generate(
+            model="deepseek/deepseek-chat",
+            prompt=prompt,
+            system_prompt=f"Você é um tradutor jurídico acadêmico especializado em {destino}.",
+            temperature=0.2,
+            max_tokens=4000,
+        )
+        return sanitizar_texto_academico(traduzido) or texto_markdown

@@ -28,6 +28,18 @@ class PipelineConfig:
     llm_provider: str = os.getenv("LLM_PROVIDER", "openrouter").lower()
     openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY", None)
 
+    # Acervo RAG Remoto (Supabase Storage + Qdrant Cloud)
+    supabase_url: str | None = os.getenv("SUPABASE_URL", None)
+    supabase_service_role_key: str | None = os.getenv("SUPABASE_SERVICE_ROLE_KEY", None)
+    supabase_bucket: str = os.getenv("SUPABASE_BUCKET", "corpus-rag")
+    qdrant_url: str | None = os.getenv("QDRANT_URL", None)
+    qdrant_api_key: str | None = os.getenv("QDRANT_API_KEY", None)
+    qdrant_collection: str = os.getenv("QDRANT_COLLECTION", "jurisprudencia_rag")
+
+    # Persistência Local de Jobs Web (SQLite)
+    jobs_db_path: Path = _base_dir / os.getenv("JOBS_DB_PATH", "output/jobs.db")
+    max_job_history: int = int(os.getenv("MAX_JOB_HISTORY", "50"))
+
     # Modelos por Papel Acadêmico (Quadro 2)
     model_supervisor: str = os.getenv("MODEL_SUPERVISOR", "deepseek/deepseek-chat")
     model_writer: str = os.getenv("MODEL_WRITER", "deepseek/deepseek-chat")

@@ -1,0 +1,17 @@
+{
+  "schema-version": 1,
+  "feature-dir": "_reversa_forward/001-evolucao-pos-revisao",
+  "feature-id": "001",
+  "short-name": "evolucao-pos-revisao",
+  "started-at": "2026-11-28T17:51:15-03:00",
+  "current-stage": "sync",
+  "stages-completed": [
+    "requirements",
+    "clarify",
+    "plan",
+    "to-do",
+    "coding",
+    "sync"
+  ],
+  "paused-features": []
+}

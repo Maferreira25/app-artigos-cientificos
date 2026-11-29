@@ -105,9 +105,12 @@ class AcademicPipelineOrchestrator:
         tema: str,
         progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
         tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO,
+        idioma: str = "pt",
+        max_refinement_cycles: int = 3,
     ) -> DocumentoAcademicoState:
-        """Executa a máquina de estados completa com supervisão passo a passo."""
-        state = DocumentoAcademicoState(titulo=titulo, tema=tema, tipo_documento=tipo_documento)
+        """Executa a máquina de estados completa com supervisão passo a passo e melhoria incremental."""
+        idioma_norm = "es" if str(idioma).lower() == "es" else "pt"
+        state = DocumentoAcademicoState(titulo=titulo, tema=tema, tipo_documento=tipo_documento, idioma=idioma_norm)
 
         def _notify(gate: str, status: str, message: str, parecer: Optional[ParecerRevisaoGeralSchema] = None):
             if progress_callback:
@@ -163,6 +166,29 @@ class AcademicPipelineOrchestrator:
         _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "RUNNING", msg_g6)
         parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)
         state.pareceres_gates[GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value] = parecer_g6
+
+        # Ciclo de melhoria incremental (máximo 3 ciclos) caso score < threshold (85.0)
+        limite_ciclos = max(0, min(3, max_refinement_cycles))
+        while (not parecer_g6.autorizacao_avanco or parecer_g6.score_global < self.reviewer.threshold) and state.ciclos_refinamento < limite_ciclos:
+            state.ciclos_refinamento += 1
+            msg_ciclo = (
+                f"[Refinamento Incremental {state.ciclos_refinamento}/{limite_ciclos}] "
+                f"Score {parecer_g6.score_global:.2f} < {self.reviewer.threshold:.1f}. "
+                "Devolvendo para melhoria incremental nas 6 etapas..."
+            )
+            logger.warning(msg_ciclo)
+            _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "RETRYING", msg_ciclo, parecer_g6)
+
+            for gate_enum, titulo_gate, model_name, fail_status, step_fn in gates:
+                state, ok_ciclo = await self._executar_gate_com_retry(
+                    state, gate_enum, f"{titulo_gate} (Melhoria #{state.ciclos_refinamento})", model_name, fail_status, step_fn, _notify
+                )
+                if not ok_ciclo:
+                    return state
+
+            parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)
+            state.pareceres_gates[GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value] = parecer_g6
+
         _notify(
             GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value,
             "DONE" if parecer_g6.autorizacao_avanco else "FAILED",

@@ -97,15 +97,15 @@ installed = [
 
 [analysis]
 answer_mode = "chat"
-doc_level = "completo"
+doc_level = "detalhado"
 
 # Organização das specs geradas pelos agentes.
 # Esta seção é preenchida pelo Reversa após o Scout sugerir uma estrutura
 # e o usuário confirmar a escolha no menu (logo após a pergunta de doc_level).
 # Para reapresentar o menu, remova a seção [specs] inteira e rode o Reversa de novo.
 [specs]
-layout = ""              # constante "feature-folder" após a primeira execução
-granularity = ""         # module | use-case | endpoint | hybrid | feature | custom
-custom_folders = []      # preenchido apenas quando granularity == "custom"
-scout_suggestion = ""    # registro da sugestão original do Scout, imutável após a 1a execução
-decided_at = ""          # timestamp ISO 8601 da escolha do usuário
+layout = "feature-folder"
+granularity = "hybrid"
+custom_folders = []
+scout_suggestion = "hybrid"
+decided_at = "2026-11-28T02:09:35Z"

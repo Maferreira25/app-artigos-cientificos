@@ -1,68 +1,200 @@
+import hashlib
 import logging
-import os
 import re
-import yaml
+import uuid
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+import httpx
+import yaml
 
 logger = logging.getLogger(__name__)
 
-class RagStore:
-    """Gerencia o repositório local de documentos RAG em Markdown com metadados YAML."""
+_VECTOR_DIM = 32
 
-    def __init__(self, storage_dir: Optional[Path] = None):
-        if storage_dir is None:
-            from src.config import config
-            self.storage_dir = config.corpus_dir
-        else:
-            self.storage_dir = Path(storage_dir)
-        self.storage_dir.mkdir(parents=True, exist_ok=True)
+
+def _gerar_vetor_deterministico(texto: str, dim: int = _VECTOR_DIM) -> List[float]:
+    """Gera vetor numérico normalizado leve para indexação e busca no Qdrant sem dependências pesadas."""
+    buckets = [0.0] * dim
+    tokens = re.findall(r"[a-zA-Z0-9À-ÿ]+", texto.lower())
+    if not tokens:
+        buckets[0] = 1.0
+        return buckets
+    for tok in tokens:
+        digest = hashlib.sha256(tok.encode("utf-8")).digest()
+        idx = digest[0] % dim
+        buckets[idx] += 1.0
+    norm = sum(v * v for v in buckets) ** 0.5 or 1.0
+    return [round(v / norm, 6) for v in buckets]
+
+
+class RagStore:
+    """Gerencia o acervo RAG remoto (Supabase Storage + Qdrant Cloud), sem banco local.
+
+    Aceita `storage_dir` explícito apenas para isolamento em testes unitários legados.
+    """
+
+    def __init__(
+        self,
+        storage_dir: Optional[Path] = None,
+        supabase_url: Optional[str] = None,
+        supabase_key: Optional[str] = None,
+        supabase_bucket: Optional[str] = None,
+        qdrant_url: Optional[str] = None,
+        qdrant_key: Optional[str] = None,
+        qdrant_collection: Optional[str] = None,
+        supabase_transport: Optional[httpx.BaseTransport] = None,
+        qdrant_transport: Optional[httpx.BaseTransport] = None,
+    ):
+        from src.config import config
+
+        self.storage_dir: Optional[Path] = Path(storage_dir) if storage_dir is not None else None
+        if self.storage_dir is not None:
+            self.storage_dir.mkdir(parents=True, exist_ok=True)
+
+        self.supabase_url = (supabase_url or config.supabase_url or "").rstrip("/")
+        self.supabase_key = supabase_key or config.supabase_service_role_key or ""
+        self.supabase_bucket = supabase_bucket or config.supabase_bucket or "corpus-rag"
+        self.qdrant_url = (qdrant_url or config.qdrant_url or "").rstrip("/")
+        self.qdrant_key = qdrant_key or config.qdrant_api_key or ""
+        self.qdrant_collection = qdrant_collection or config.qdrant_collection or "jurisprudencia_rag"
+
+        self._supabase_transport = supabase_transport
+        self._qdrant_transport = qdrant_transport
+        self._collection_ready = False
+
+    @property
+    def _is_remote_mode(self) -> bool:
+        return self.storage_dir is None
+
+    def _validar_credenciais_remotas(self) -> None:
+        if not (self.supabase_url and self.supabase_key and self.qdrant_url and self.qdrant_key):
+            raise RuntimeError(
+                "Credenciais remotas ausentes: configure SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "
+                "QDRANT_URL e QDRANT_API_KEY no arquivo .env."
+            )
+
+    def _supabase_client(self) -> httpx.Client:
+        headers = {
+            "apikey": self.supabase_key,
+            "Authorization": f"Bearer {self.supabase_key}",
+        }
+        return httpx.Client(headers=headers, timeout=15.0, transport=self._supabase_transport)
+
+    def _qdrant_client(self) -> httpx.Client:
+        headers = {
+            "api-key": self.qdrant_key,
+            "Content-Type": "application/json",
+        }
+        return httpx.Client(headers=headers, timeout=15.0, transport=self._qdrant_transport)
+
+    def _garantir_colecao_qdrant(self, client: httpx.Client) -> None:
+        if self._collection_ready:
+            return
+        url = f"{self.qdrant_url}/collections/{self.qdrant_collection}"
+        resp = client.put(url, json={"vectors": {"size": _VECTOR_DIM, "distance": "Cosine"}})
+        if resp.status_code not in (200, 201, 409):
+            logger.warning("Qdrant create collection retornou %s: %s", resp.status_code, resp.text)
+        self._collection_ready = True
+
+    @staticmethod
+    def _sanitizar_nome_arquivo(doc_id: str) -> str:
+        raw_name = Path(doc_id).name
+        if raw_name.lower().endswith(".md"):
+            raw_name = raw_name[:-3]
+        safe_name = re.sub(r"[^a-zA-Z0-9_\-]", "_", raw_name).strip("._")
+        return f"{safe_name or 'documento'}.md"
 
     def salvar_documento(
         self,
         doc_id: str,
         metadata: Dict[str, Any],
-        content_markdown: str
-    ) -> Path:
-        """Salva documento estruturado em Markdown com YAML Frontmatter."""
-        # Isolar estritamente o nome base para eliminar qualquer path traversal
-        raw_name = Path(doc_id).name
-        if raw_name.lower().endswith(".md"):
-            raw_name = raw_name[:-3]
-        safe_name = re.sub(r'[^a-zA-Z0-9_\-]', '_', raw_name).strip("._")
-        if not safe_name:
-            safe_name = "documento"
-        file_name = f"{safe_name}.md"
-        
-        file_path = (self.storage_dir / file_name).resolve()
-        # Garantir confinamento no storage_dir
-        if not str(file_path).startswith(str(self.storage_dir.resolve())):
-            file_path = self.storage_dir / f"sanitized_{file_name}"
-            
+        content_markdown: str,
+    ) -> Path | str:
+        """Salva documento Markdown com YAML Frontmatter no Supabase Storage + Qdrant Cloud."""
+        file_name = self._sanitizar_nome_arquivo(doc_id)
         yaml_header = yaml.dump(metadata, allow_unicode=True, sort_keys=False).strip()
         full_text = f"---\n{yaml_header}\n---\n\n{content_markdown.strip()}\n"
-        
-        file_path.write_text(full_text, encoding="utf-8")
-        return file_path
+
+        if not self._is_remote_mode and self.storage_dir is not None:
+            file_path = (self.storage_dir / file_name).resolve()
+            if not str(file_path).startswith(str(self.storage_dir.resolve())):
+                file_path = self.storage_dir / f"sanitized_{file_name}"
+            file_path.write_text(full_text, encoding="utf-8")
+            return file_path
+
+        self._validar_credenciais_remotas()
+
+        # 1. Upload para Supabase Storage (non-fatal: pipeline continua se falhar)
+        obj_url = f"{self.supabase_url}/storage/v1/object/{self.supabase_bucket}/{file_name}"
+        try:
+            with self._supabase_client() as sb:
+                resp = sb.post(
+                    obj_url,
+                    content=full_text.encode("utf-8"),
+                    headers={"Content-Type": "text/markdown; charset=utf-8", "x-upsert": "true"},
+                )
+                if resp.status_code >= 400:
+                    logger.warning("Falha ao salvar no Supabase Storage (%s): %s", resp.status_code, resp.text[:200])
+                else:
+                    logger.info("Documento salvo no Supabase: %s", file_name)
+        except Exception as exc:
+            logger.warning("Exceção ao salvar no Supabase Storage (pipeline continua): %s", exc)
+
+        # 2. Indexação no Qdrant Cloud (non-fatal: pipeline continua se falhar)
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, file_name))
+        payload = {
+            "doc_id": file_name,
+            "metadata": metadata,
+            "content_text": full_text,
+        }
+        vector = _gerar_vetor_deterministico(f"{yaml_header} {content_markdown}")
+        try:
+            with self._qdrant_client() as qd:
+                self._garantir_colecao_qdrant(qd)
+                upsert_url = f"{self.qdrant_url}/collections/{self.qdrant_collection}/points"
+                resp_q = qd.put(
+                    upsert_url,
+                    json={"points": [{"id": point_id, "vector": vector, "payload": payload}]},
+                )
+                if resp_q.status_code >= 400:
+                    logger.warning("Falha ao indexar no Qdrant Cloud (%s): %s", resp_q.status_code, resp_q.text[:200])
+                else:
+                    logger.info("Documento indexado no Qdrant: %s", file_name)
+        except Exception as exc:
+            logger.warning("Exceção ao indexar no Qdrant Cloud (pipeline continua): %s", exc)
+
+        return f"supabase://{self.supabase_bucket}/{file_name}"
 
     def carregar_documento(self, file_path_or_id: str | Path) -> Tuple[Dict[str, Any], str]:
-        """Lê arquivo Markdown e extrai o dicionário YAML frontmatter e o corpo em texto."""
-        path = Path(file_path_or_id)
-        if not path.is_file():
-            # Tentar localizar por id no diretório padrão
-            candidate = self.storage_dir / (str(file_path_or_id) if str(file_path_or_id).endswith(".md") else f"{file_path_or_id}.md")
-            if candidate.is_file():
-                path = candidate
-            else:
-                raise FileNotFoundError(f"Documento não encontrado: {file_path_or_id}")
+        """Lê arquivo Markdown (remoto no Supabase ou local em teste) e extrai YAML + corpo."""
+        if not self._is_remote_mode and self.storage_dir is not None:
+            path = Path(file_path_or_id)
+            if not path.is_file():
+                candidate = self.storage_dir / (
+                    str(file_path_or_id) if str(file_path_or_id).endswith(".md") else f"{file_path_or_id}.md"
+                )
+                if candidate.is_file():
+                    path = candidate
+                else:
+                    raise FileNotFoundError(f"Documento não encontrado: {file_path_or_id}")
+            return self.extrair_frontmatter_e_conteudo(path.read_text(encoding="utf-8"))
 
-        text = path.read_text(encoding="utf-8")
-        return self.extrair_frontmatter_e_conteudo(text)
+        self._validar_credenciais_remotas()
+        file_name = self._sanitizar_nome_arquivo(str(file_path_or_id))
+        obj_url = f"{self.supabase_url}/storage/v1/object/{self.supabase_bucket}/{file_name}"
+        with self._supabase_client() as sb:
+            resp = sb.get(obj_url)
+            if resp.status_code == 404:
+                raise FileNotFoundError(f"Documento não encontrado no Supabase: {file_name}")
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Erro ao ler Supabase ({resp.status_code}): {resp.text}")
+            return self.extrair_frontmatter_e_conteudo(resp.text)
 
     @staticmethod
     def extrair_frontmatter_e_conteudo(text: str) -> Tuple[Dict[str, Any], str]:
         """Separa metadados YAML e conteúdo Markdown de uma string."""
-        pattern = r'^---\s*\n(.*?)\n---\s*\n(.*)$'
+        pattern = r"^---\s*\n(.*?)\n---\s*\n(.*)$"
         match = re.match(pattern, text, re.DOTALL)
         if match:
             yaml_raw = match.group(1)
@@ -76,28 +208,70 @@ class RagStore:
         return {}, text.strip()
 
     def listar_documentos(self) -> List[Dict[str, Any]]:
-        """Lista todos os documentos indexados no diretório do corpus."""
+        """Lista todos os documentos indexados no acervo (Supabase ou storage_dir de teste)."""
+        if not self._is_remote_mode and self.storage_dir is not None:
+            documentos = []
+            for file in self.storage_dir.glob("*.md"):
+                meta, body = self.carregar_documento(file)
+                documentos.append({
+                    "file_name": file.name,
+                    "file_path": str(file),
+                    "metadata": meta,
+                    "preview": body[:200],
+                })
+            return documentos
+
+        self._validar_credenciais_remotas()
+        list_url = f"{self.supabase_url}/storage/v1/object/list/{self.supabase_bucket}"
+        with self._supabase_client() as sb:
+            resp = sb.post(list_url, json={"prefix": "", "limit": 200})
+            if resp.status_code >= 400:
+                logger.warning("Falha ao listar Supabase Storage (%s): %s", resp.status_code, resp.text)
+                return []
+            items = resp.json() if isinstance(resp.json(), list) else []
+
         documentos = []
-        for file in self.storage_dir.glob("*.md"):
-            meta, body = self.carregar_documento(file)
-            doc_info = {
-                "file_name": file.name,
-                "file_path": str(file),
-                "metadata": meta,
-                "preview": body[:200]
-            }
-            documentos.append(doc_info)
+        for item in items:
+            name = item.get("name", "")
+            if not name.endswith(".md"):
+                continue
+            try:
+                meta, body = self.carregar_documento(name)
+                documentos.append({
+                    "file_name": name,
+                    "file_path": f"supabase://{self.supabase_bucket}/{name}",
+                    "metadata": meta,
+                    "preview": body[:200],
+                })
+            except Exception as exc:
+                logger.warning("Falha ao carregar %s do Supabase: %s", name, exc)
         return documentos
 
     def verificar_citacao_no_corpus(self, identificador_ou_termo: str) -> bool:
-        """Verifica se um número de processo, tema ou termo chave consta no acervo do corpus."""
+        """Verifica se um número de processo, tema ou termo chave consta no acervo RAG."""
         termo_limpo = identificador_ou_termo.strip().lower()
         if not termo_limpo:
             return False
-            
-        for file in self.storage_dir.glob("*.md"):
-            conteudo = file.read_text(encoding="utf-8").lower()
-            if termo_limpo in conteudo:
-                return True
-        return False
 
+        if not self._is_remote_mode and self.storage_dir is not None:
+            for file in self.storage_dir.glob("*.md"):
+                conteudo = file.read_text(encoding="utf-8").lower()
+                if termo_limpo in conteudo:
+                    return True
+            return False
+
+        self._validar_credenciais_remotas()
+        scroll_url = f"{self.qdrant_url}/collections/{self.qdrant_collection}/points/scroll"
+        with self._qdrant_client() as qd:
+            resp = qd.post(scroll_url, json={"limit": 200, "with_payload": True, "with_vector": False})
+            if resp.status_code >= 400:
+                logger.warning("Falha ao consultar Qdrant (%s): %s", resp.status_code, resp.text)
+                return False
+            points = resp.json().get("result", {}).get("points", [])
+            for pt in points:
+                payload = pt.get("payload", {})
+                conteudo = str(payload.get("content_text", "")).lower()
+                meta_str = str(payload.get("metadata", "")).lower()
+                if termo_limpo in conteudo or termo_limpo in meta_str:
+                    return True
+        return False

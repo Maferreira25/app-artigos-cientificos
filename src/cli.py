@@ -37,13 +37,19 @@ def run(
         85.0,
         "--threshold",
         help="Nota de corte mínima da Matriz Multidimensional (padrão 85.0)"
-    )
+    ),
+    idioma: str = typer.Option(
+        "pt",
+        "--idioma",
+        help="Idioma do artigo: pt (Português) ou es (Espanhol)"
+    ),
 ):
     """Executa o pipeline autônomo completo governado pelos 6 Quality Gates."""
     console.print(Panel.fit(
         f"[bold blue]Pipeline Autônomo de Teses e Artigos Acadêmicos[/bold blue]\n"
         f"Título: [cyan]{titulo}[/cyan]\n"
         f"Tema: [magenta]{tema}[/magenta]\n"
+        f"Idioma: [green]{idioma.upper()}[/green]\n"
         f"Limiar de Aprovação: [yellow]{threshold}/100[/yellow]",
         border_style="blue"
     ))
@@ -51,7 +57,7 @@ def run(
     async def _exec():
         orchestrator = AcademicPipelineOrchestrator(threshold=threshold)
         console.print("[cyan]Iniciando orquestração autônoma com os modelos OpenRouter...[/cyan]")
-        state = await orchestrator.executar_pipeline_completo(titulo=titulo, tema=tema)
+        state = await orchestrator.executar_pipeline_completo(titulo=titulo, tema=tema, idioma=idioma)
         return state
 
     state = asyncio.run(_exec())
