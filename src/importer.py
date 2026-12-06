@@ -3,11 +3,34 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, Any, Tuple, Optional
+from typing import Dict, Any, Tuple, Optional, List
 from src.schemas import DocumentoAcademicoState
 from src.utils.tex_env import resolver_ambiente_tex
 
 logger = logging.getLogger(__name__)
+
+
+class PdfExtractionError(ValueError):
+    """Erro estruturado na extração de PDF com motivo e ação recomendada."""
+
+    def __init__(self, message: str, *, code: str = "pdf_invalid", action: str = ""):
+        super().__init__(message)
+        self.code = code
+        self.action = action
+
+
+def _detectar_numero_impresso(texto: str, page_label: str = "") -> Optional[str]:
+    """Identifica eventual numeração impressa sem confundi-la com a página do arquivo."""
+    label = (page_label or "").strip()
+    if label and re.fullmatch(r"[ivxlcdmIVXLCDM]+|\d{1,5}", label):
+        return label
+    linhas = [ln.strip() for ln in (texto or "").splitlines() if ln.strip()]
+    if not linhas:
+        return None
+    for candidata in (linhas[0], linhas[-1]):
+        if re.fullmatch(r"\d{1,4}", candidata):
+            return candidata
+    return None
 
 
 class AcademicPaperImporter:
@@ -36,33 +59,158 @@ class AcademicPaperImporter:
         except Exception as e:
             raise RuntimeError(f"Não foi possível extrair texto do arquivo .docx: {e}")
 
-    def converter_pdf_para_markdown(self, pdf_path: Path) -> str:
-        """Extrai texto de um documento PDF via PyMuPDF (fitz) ou pypdf."""
+    def extrair_paginas_pdf(self, pdf_source: Path | bytes) -> List[Dict[str, Any]]:
+        """Extrai texto página a página preservando página do arquivo e numeração impressa."""
+        raw_bytes: Optional[bytes] = None
+        if isinstance(pdf_source, (bytes, bytearray)):
+            raw_bytes = bytes(pdf_source)
+            if not raw_bytes.startswith(b"%PDF-"):
+                raise PdfExtractionError(
+                    "O arquivo enviado não possui assinatura PDF válida (%PDF-).",
+                    code="invalid_pdf_magic",
+                    action="Envie um arquivo PDF legítimo, não renomeado de outro formato.",
+                )
+
+        # 1. Tenta PyMuPDF (fitz)
         try:
             import fitz  # PyMuPDF
-            doc = fitz.open(str(pdf_path))
-            paginas = [page.get_text("text") for page in doc]
-            doc.close()
-            texto = "\n\n".join(p.strip() for p in paginas if p.strip())
-            if texto:
-                return texto
+
+            doc = fitz.open(stream=raw_bytes, filetype="pdf") if raw_bytes is not None else fitz.open(str(pdf_source))
+            try:
+                if doc.needs_pass:
+                    raise PdfExtractionError(
+                        "O PDF está protegido por senha ou restrição de leitura.",
+                        code="pdf_encrypted",
+                        action="Remova a senha/proteção do PDF e envie o arquivo novamente.",
+                    )
+                if len(doc) == 0:
+                    raise PdfExtractionError(
+                        "O PDF não possui páginas legíveis.",
+                        code="pdf_empty",
+                        action="Verifique o arquivo antes de reenviar.",
+                    )
+                paginas: List[Dict[str, Any]] = []
+                for idx, page in enumerate(doc, start=1):
+                    texto = (page.get_text("text") or "").strip()
+                    label = ""
+                    try:
+                        label = page.get_label() or ""
+                    except Exception:
+                        label = ""
+                    printed = _detectar_numero_impresso(texto, label if label != str(idx) else "")
+                    paginas.append({
+                        "file_page": idx,
+                        "printed_page": printed,
+                        "text": texto,
+                    })
+                if not any(p["text"] for p in paginas):
+                    raise PdfExtractionError(
+                        "O PDF não contém texto selecionável (provável documento digitalizado sem OCR).",
+                        code="pdf_no_text",
+                        action="Execute OCR no PDF ou utilize uma versão com texto selecionável.",
+                    )
+                return paginas
+            finally:
+                doc.close()
+        except PdfExtractionError:
+            raise
         except Exception as exc:
             logger.debug("Extração PDF via PyMuPDF falhou, tentando pypdf: %s", exc)
 
+        # 2. Fallback pypdf
         try:
+            import io
             from pypdf import PdfReader
-            reader = PdfReader(str(pdf_path))
-            paginas = [p.extract_text() or "" for p in reader.pages]
-            texto = "\n\n".join(p.strip() for p in paginas if p.strip())
-            if texto:
-                return texto
-        except Exception as e:
-            raise RuntimeError(f"Não foi possível extrair texto do arquivo .pdf: {e}")
 
-        raise RuntimeError("O arquivo PDF não contém texto extraível.")
+            reader = PdfReader(io.BytesIO(raw_bytes)) if raw_bytes is not None else PdfReader(str(pdf_source))
+            if getattr(reader, "is_encrypted", False):
+                raise PdfExtractionError(
+                    "O PDF está protegido por senha ou restrição de leitura.",
+                    code="pdf_encrypted",
+                    action="Remova a senha/proteção do PDF e envie o arquivo novamente.",
+                )
+            paginas = []
+            for idx, page in enumerate(reader.pages, start=1):
+                texto = (page.extract_text() or "").strip()
+                paginas.append({
+                    "file_page": idx,
+                    "printed_page": _detectar_numero_impresso(texto),
+                    "text": texto,
+                })
+            if not paginas or not any(p["text"] for p in paginas):
+                raise PdfExtractionError(
+                    "O PDF não contém texto selecionável (provável documento digitalizado sem OCR).",
+                    code="pdf_no_text",
+                    action="Execute OCR no PDF ou utilize uma versão com texto selecionável.",
+                )
+            return paginas
+        except PdfExtractionError:
+            raise
+        except Exception as exc:
+            raise PdfExtractionError(
+                f"Não foi possível extrair texto do arquivo .pdf: {exc}",
+                code="pdf_corrupted",
+                action="Verifique se o PDF está íntegro e tente novamente.",
+            ) from exc
+
+    def converter_pdf_para_markdown(self, pdf_path: Path) -> str:
+        """Extrai texto de um documento PDF preservando o conteúdo das páginas não vazias."""
+        paginas = self.extrair_paginas_pdf(pdf_path)
+        return "\n\n".join(p["text"] for p in paginas if p["text"])
+
+    def converter_odt_para_markdown(self, odt_path: Path) -> str:
+        """Extrai texto de um documento ODT preservando títulos e parágrafos em Markdown."""
+        import xml.etree.ElementTree as ET
+        import zipfile
+
+        try:
+            with zipfile.ZipFile(odt_path) as zf:
+                root = ET.fromstring(zf.read("content.xml"))
+        except Exception as e:
+            raise RuntimeError(f"Não foi possível extrair texto do arquivo .odt: {e}")
+
+        body = root.find(".//{urn:oasis:names:tc:opendocument:xmlns:office:1.0}text")
+        if body is None:
+            raise RuntimeError("Arquivo .odt sem corpo de texto válido.")
+
+        ns_text = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+        blocos: List[str] = []
+        for el in body.iter():
+            if el.tag not in (f"{ns_text}h", f"{ns_text}p"):
+                continue
+            texto = "".join(el.itertext()).strip()
+            if not texto:
+                continue
+            if el.tag == f"{ns_text}h":
+                sem_numero = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", texto)
+                eh_titulo_real = len(texto) <= 120 and not texto.endswith((":", ";")) and ". " not in sem_numero
+                if eh_titulo_real:
+                    nivel = int(el.attrib.get(f"{ns_text}outline-level", "1") or 1)
+                    blocos.append(f"{'#' * max(1, min(nivel, 6))} {texto}")
+                else:
+                    blocos.append(texto)
+            else:
+                m_num = re.match(r"^(\d+(?:\.\d+)*)\.?\s+\S+", texto)
+                sem_numero = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", texto)
+                eh_secao_canonica = texto.upper() in {
+                    "INTRODUÇÃO", "INTRODUCAO", "METODOLOGIA",
+                    "CONSIDERAÇÕES FINAIS", "CONSIDERACOES FINAIS",
+                    "CONCLUSÃO", "CONCLUSAO", "REFERÊNCIAS", "REFERENCIAS",
+                }
+                if eh_secao_canonica or (
+                    m_num
+                    and len(texto) <= 120
+                    and not texto.endswith((":", ";", "."))
+                    and ". " not in sem_numero
+                ):
+                    nivel = 1 if eh_secao_canonica else min(6, m_num.group(1).count(".") + 1)
+                    blocos.append(f"{'#' * nivel} {texto}")
+                else:
+                    blocos.append(texto)
+        return "\n\n".join(blocos)
 
     def carregar_arquivo(self, arquivo_path: Path | str) -> str:
-        """Carrega o texto em Markdown a partir de arquivo .md, .txt, .docx ou .pdf."""
+        """Carrega o texto em Markdown a partir de arquivo .md, .txt, .docx, .odt ou .pdf."""
         path = Path(arquivo_path)
         if not path.exists():
             raise FileNotFoundError(f"Arquivo não encontrado: {path}")
@@ -70,12 +218,14 @@ class AcademicPaperImporter:
         ext = path.suffix.lower()
         if ext == ".docx":
             return self.converter_docx_para_markdown(path)
+        elif ext == ".odt":
+            return self.converter_odt_para_markdown(path)
         elif ext == ".pdf":
             return self.converter_pdf_para_markdown(path)
         elif ext in (".md", ".txt", ".markdown"):
             return path.read_text(encoding="utf-8")
         else:
-            raise ValueError(f"Extensão não suportada: '{ext}'. Use .md, .txt, .docx ou .pdf.")
+            raise ValueError(f"Extensão não suportada: '{ext}'. Use .md, .txt, .docx, .odt ou .pdf.")
 
     def parsear_para_estado(self, texto_markdown: str, titulo_fallback: Optional[str] = None) -> DocumentoAcademicoState:
         """Analisa o texto do paper existente e decompõe em seções acadêmicas estruturadas."""

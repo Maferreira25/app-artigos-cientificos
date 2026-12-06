@@ -1,67 +1,75 @@
-import json
 import httpx
 import pytest
+
+
+def test_reader_checks_uid_and_preserves_path(monkeypatch):
+    from src.config import config
+    for name,value in {"supabase_url":"https://project.invalid", "supabase_reader_uid":"reader",
+                       "supabase_reader_email":"reader@example.invalid","supabase_reader_password":"test"}.items():
+        monkeypatch.setattr(config,name,value)
+    uid = "other"
+    def handler(request):
+        if request.url.path == "/auth/v1/token":
+            return httpx.Response(200,json={"user":{"id":uid},"access_token":"session","expires_in":3600})
+        assert request.url.path.endswith("/authenticated/jurisprudencia-payloads/stj/2021/test.md")
+        assert request.headers["authorization"] == "Bearer session"
+        return httpx.Response(200,text="conteúdo")
+    store = RagStore(supabase_key="sb_publishable_test",supabase_bucket="jurisprudencia-payloads",
+                     supabase_transport=httpx.MockTransport(handler))
+    with pytest.raises(RuntimeError,match="login"):
+        store.carregar_documento("stj/2021/test.md")
+    uid = "reader"
+    assert store.carregar_documento("stj/2021/test.md")[1] == "conteúdo"
+    with pytest.raises(ValueError):
+        store.carregar_documento("stj/../test.md")
 
 from src.rag_store import RagStore
 
 
-def test_rag_store_remote_requires_credentials_when_no_storage_dir(monkeypatch):
-    monkeypatch.setattr("src.config.config.supabase_url", None)
-    monkeypatch.setattr("src.config.config.supabase_service_role_key", None)
-    monkeypatch.setattr("src.config.config.qdrant_url", None)
-    monkeypatch.setattr("src.config.config.qdrant_api_key", None)
+def test_local_capture_with_remote_read_only(tmp_path, monkeypatch):
+    from src.config import config
+    monkeypatch.setattr(config, "corpus_dir", tmp_path)
+    requests = []
 
-    store = RagStore()
-    with pytest.raises(RuntimeError, match=r"(?i)Supabase|Qdrant|credenciais"):
-        store.salvar_documento("doc-1", {"tema": "tributario"}, "Conteúdo teste")
+    def read_only(request):
+        requests.append((request.method, request.url.path))
+        if request.url.path.endswith("/points/scroll"):
+            return httpx.Response(200, json={"result": {"points": []}})
+        raise AssertionError("A captura de fontes tentou acessar o acervo remoto")
+
+    transport = httpx.MockTransport(read_only)
+    store = RagStore(supabase_url="https://example.invalid", supabase_key="test",
+                     qdrant_url="https://example.invalid", qdrant_key="test", qdrant_collection="unica",
+                     supabase_transport=transport, qdrant_transport=transport)
+    path = store.salvar_documento("julgado", {"tribunal": "STJ"}, "Trecho")
+    assert path.is_relative_to(tmp_path) and path.read_text(encoding="utf-8").endswith("Trecho\n")
+    assert requests == []
+    assert not store.verificar_citacao_no_corpus("REsp 999")
+    assert requests == [("POST", f"/collections/{store.qdrant_collection}/points/scroll")]
 
 
-def test_rag_store_remote_save_list_and_verify_with_mock_transport():
-    saved_objects = {}
-    qdrant_points = []
+def test_collections_are_independent_and_books_do_not_confirm_cases(monkeypatch):
+    from src.config import config
+    monkeypatch.setattr(config, "qdrant_collection", "publica")
+    monkeypatch.setattr(config, "qdrant_additional_judicial_collections", "gabinete, publica ,gabinete")
+    monkeypatch.setattr(config, "qdrant_book_collection", "livros")
+    monkeypatch.setattr(config, "supabase_service_role_key", None)
+    calls = []
 
-    def supabase_handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST" and "/storage/v1/object/" in request.url.path:
-            key = request.url.path.split("/storage/v1/object/")[-1]
-            saved_objects[key] = request.content.decode("utf-8")
-            return httpx.Response(200, json={"Key": key})
-        if request.method == "POST" and "/storage/v1/object/list/" in request.url.path:
-            items = [{"name": k.split("/")[-1]} for k in saved_objects.keys()]
-            return httpx.Response(200, json=items)
-        if request.method == "GET" and "/storage/v1/object/" in request.url.path:
-            key = request.url.path.split("/storage/v1/object/")[-1]
-            if key in saved_objects:
-                return httpx.Response(200, text=saved_objects[key])
-            return httpx.Response(404, json={"error": "not found"})
-        return httpx.Response(404)
+    def read(request):
+        name = request.url.path.split("/")[2]
+        calls.append((request.method,name))
+        if name == "publica":
+            return httpx.Response(403)
+        if request.method == "GET":
+            return httpx.Response(200,json={"result":{"points_count":17}})
+        assert request.method == "POST" and request.url.path.endswith("/points/scroll")
+        payload = {"metadata":{"tribunal":"STJ"}} if name == "gabinete" else {"content":"Trecho pesquisado"}
+        return httpx.Response(200,json={"result":{"points":[{"payload":payload}]}})
 
-    def qdrant_handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "PUT" and "/collections/" in request.url.path and request.url.path.endswith("/points"):
-            body = json.loads(request.content.decode("utf-8"))
-            qdrant_points.extend(body.get("points", []))
-            return httpx.Response(200, json={"status": "ok"})
-        if request.method == "PUT" and "/collections/" in request.url.path:
-            return httpx.Response(200, json={"result": True})
-        if request.method == "POST" and request.url.path.endswith("/points/scroll"):
-            return httpx.Response(200, json={"result": {"points": qdrant_points}})
-        return httpx.Response(200, json={"status": "ok"})
-
-    store = RagStore(
-        supabase_url="https://example.supabase.co",
-        supabase_key="service-role-key",
-        qdrant_url="https://example.qdrant.io",
-        qdrant_key="qdrant-key",
-        supabase_transport=httpx.MockTransport(supabase_handler),
-        qdrant_transport=httpx.MockTransport(qdrant_handler),
-    )
-
-    ref = store.salvar_documento(
-        "stj-tema-123",
-        {"tribunal": "STJ", "processo": "REsp 2.000.001/SP"},
-        "Precedente real sobre responsabilidade civil.",
-    )
-    assert "stj-tema-123.md" in str(ref)
-    assert len(saved_objects) == 1
-    assert len(qdrant_points) == 1
-    assert store.verificar_citacao_no_corpus("REsp 2.000.001/SP") is True
-    assert store.verificar_citacao_no_corpus("REsp 9.999.999/XX") is False
+    store = RagStore(qdrant_url="https://q.invalid", qdrant_key="test", qdrant_transport=httpx.MockTransport(read))
+    assert [row["points"] for row in store.resumo_colecoes()] == [None, 17, 17]
+    assert list(store.metadados_judiciais({"STJ"})) == [{"tribunal":"STJ"}]
+    assert calls[-2:] == [("POST","publica"),("POST","gabinete")]
+    assert store.verificar_citacao_no_corpus("trecho pesquisado")
+    assert calls[-1] == ("POST","livros")

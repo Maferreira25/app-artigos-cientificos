@@ -47,6 +47,18 @@ def test_pipeline_config_has_no_directory_side_effect_on_instantiation(tmp_path,
     assert output_dir.is_dir()
     assert templates_dir.is_dir()
 
+def test_epistemic_agent_gera_outline_base_sem_llm():
+    state = DocumentoAcademicoState(
+        titulo="Titulo de teste",
+        tema="Tema de teste",
+        problema_pesquisa="Qual e o problema de pesquisa delimitado?",
+        hipotese="A hipotese pode ser testada no corpus selecionado.",
+    )
+    outline = EpistemicAgent._gerar_outline_base(state)
+    assert len(outline.secoes) == 4
+    assert outline.secoes[0].titulo.startswith("1.")
+    assert outline.problema_pesquisa == state.problema_pesquisa
+
 
 @pytest.mark.asyncio
 async def test_epistemic_agent_uses_llm_problem_and_hypothesis():

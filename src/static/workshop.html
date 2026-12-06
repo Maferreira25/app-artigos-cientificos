@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oficina de pesquisa</title><link rel="stylesheet" href="/static/workshop.css">
+<script defer src="/static/workshop.js"></script></head><body><main>
+<a href="/">← Voltar ao painel</a>
+<h1>Oficina de pesquisa</h1>
+<p>Trabalhe somente com seus documentos. Na análise por IA, os trechos selecionados são enviados ao modelo configurado.</p>
+<section><h2>Novo trabalho</h2><form id="new-work">
+<label>Tema do trabalho <input name="titulo" required maxlength="240"></label>
+<label>Fontes em PDF <input name="arquivos" type="file" accept=".pdf" multiple required></label>
+<small>Até seis PDFs com texto selecionável, somando até 12 MB.</small>
+<label>Manuscrito do acervo para revisar (opcional) <select id="history" name="manuscrito"><option value="">Começar em branco</option></select></label>
+<button>Iniciar com estes documentos</button></form>
+<label>Reabrir trabalho <select id="works"><option value="">Selecione</option></select></label></section>
+<p id="status" role="status"></p>
+<article id="project" hidden><h2 id="topic"></h2><section><h3>Conferir fontes</h3>
+<label>Documento <select id="source"></select></label>
+<div class="controls"><label>Página <select id="page"></select></label> <a id="pdf">Baixar PDF original</a></div>
+<pre id="passage" tabindex="0" aria-label="Texto da página"></pre></section>
+<section><h3>Matriz de fontes</h3><button id="matrix">Comparar fontes</button><div id="matrix-content"></div></section>
+<section><h3>Manuscrito por seções</h3>
+<details><summary>Planejar as seções e examinar pontos de vista diferentes</summary>
+<button id="plan">Propor plano com base nas fontes</button><div id="plan-content"></div>
+<form id="approve-plan"><label>Ajuste os títulos antes de aprovar (um por linha)
+<textarea name="titles" rows="5" required></textarea></label><button>Aprovar plano e criar seções</button></form></details>
+<form id="new-section"><label>Nome da seção <input name="title" required maxlength="240"></label>
+<label>Texto original <textarea name="body" rows="4" maxlength="24000" placeholder="Cole o trecho do manuscrito ou deixe em branco para criar uma seção."></textarea></label>
+<button>Adicionar seção</button></form>
+<div id="editing" hidden>
+<label>Seção em revisão <select id="section"></select></label>
+<div class="columns"><div><label>Comparar versão <select id="version"></select></label><pre id="old-body"></pre></div>
+<div><h4>Versão atual</h4><pre id="new-body"></pre><div id="review-content"></div></div></div>
+<button id="restore">Restaurar a versão selecionada</button>
+<form id="revise"><label>Orientação para esta seção <textarea name="instruction" required maxlength="2000"></textarea></label>
+<button>Gerar nova versão desta seção</button></form>
+<button id="export">Aprovar e baixar manuscrito em Markdown</button>
+<button id="evaluate">Avaliar método e conferir números</button><div id="evaluation"></div>
+</div></section>
+</article></main></body></html>

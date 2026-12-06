@@ -120,7 +120,7 @@ def test_exporter_ordena_capitulos_e_inclui_elementos_abnt(tmp_path):
 
     # Verifica presença dos elementos pré-textuais da ABNT NBR 6022
     assert "# A Efetividade da Proteção à Mulher" in conteudo
-    assert "Pesquisador Acadêmico (Doutorando em Direito)" in conteudo
+    assert "Autoria pendente de identificação" in conteudo
     assert "## Resumo" in conteudo
     assert "Palavras-chave:" in conteudo
     assert "## Abstract:" in conteudo
@@ -135,10 +135,8 @@ def test_exporter_ordena_capitulos_e_inclui_elementos_abnt(tmp_path):
     assert idx_sec1 != -1 and idx_sec2 != -1 and idx_sec3 != -1 and idx_sec4 != -1
     assert idx_sec1 < idx_sec2 < idx_sec3 < idx_sec4
 
-    # Verifica referências contextuais da Lei Maria da Penha
-    assert "Lei nº 11.340" in conteudo
-    assert "Lei nº 14.550" in conteudo
-    assert "Tema Repetitivo 1249" in conteudo
+    # A simples menção temática não registra obras consultadas.
+    assert conteudo.split("# Referências")[-1].strip() == ""
 
     # Verifica ausência de vazamentos
     assert "Resultado JurisprudenciaIA" not in conteudo

@@ -8,7 +8,8 @@ from src.schemas import (
     ScoresPorCriterioSchema,
     DiretrizRefatoracaoSchema,
     ParecerRevisaoGeralSchema,
-    DocumentoAcademicoState
+    DocumentoAcademicoState,
+    ArtigoCientificoPesquisadoSchema
 )
 
 def test_precedente_schema_valido():
@@ -94,4 +95,24 @@ def test_documento_academico_state_default():
     assert state.gate_atual == GateAvaliadoEnum.GATE_1_EPISTEMICO
     assert state.status_geral == "EM_ANDAMENTO"
     assert len(state.capitulos) == 0
+    assert state.referencias_registradas == []
+
+def test_artigo_pesquisado_accepts_provenance_fields():
+    artigo = ArtigoCientificoPesquisadoSchema(
+        titulo="Fonte verificavel",
+        autores="Autora Teste",
+        periodico_ou_repositorio="Repositorio Academico",
+        fonte_pesquisa="crossref",
+        origem="CROSSREF",
+        id_citacao="doi:10.1234/teste",
+        trecho_evidencia="Trecho de evidencia",
+        verificada=True,
+        confianca=0.95,
+    )
+    assert artigo.verificada is True
+    assert artigo.confianca == 0.95
+
+def test_documento_outline_e_opcional():
+    state = DocumentoAcademicoState(titulo="Titulo", tema="Tema")
+    assert state.outline is None
 

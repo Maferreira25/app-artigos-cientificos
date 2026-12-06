@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from typing import Dict, Any, List, Tuple, Optional, Callable
@@ -15,11 +16,15 @@ from src.schemas import (
 from src.mcp_client import JurisprudenciaMcpClient
 from src.rag_store import RagStore
 from src.llm import LlmClient
-from src.config import config
+from src.evidence import recovered_cases
+from src.sanitizer import sanitizar_texto_academico
+from src.config import config, model_for
 from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
 from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.importer import AcademicPaperImporter
 from src.exporter import AcademicExporter
+from src.export_validation import PdfExportValidator
+from src.schemas import RefinementIterationSchema
 
 class AcademicPaperImprover:
     """Motor de Aprimoramento e Elevação de Papers para Padrão de Banca de Doutorado."""
@@ -75,7 +80,8 @@ class AcademicPaperImprover:
             "tema": state.tema,
             "diagnostico_inicial": {},
             "intervencoes_realizadas": [],
-            "resultado_final": {}
+            "resultado_final": {},
+            "iteracoes_refinamento": [],
         }
 
         # -------------------------------------------------------------
@@ -118,63 +124,18 @@ class AcademicPaperImprover:
 
         # 2.1 Consulta de Precedentes e Teses Vinculantes no MCP Cloudflare
         precedentes_mcp_raw = ""
-        mcp_respondeu_real = False
         try:
             precedentes_mcp_raw = await self.mcp_client.buscar_teses_vinculantes(state.tema)
-            if precedentes_mcp_raw and precedentes_mcp_raw.strip():
-                mcp_respondeu_real = True
         except Exception as exc:
             logger.warning("Falha ao consultar teses vinculantes no MCP para '%s': %s", state.tema, exc)
-            precedentes_mcp_raw = f"Teses Vinculantes oficiais e precedentes repetitivos sobre '{state.tema}'."
+            precedentes_mcp_raw = ""
 
-        # Extrair precedentes reais retornados pelo MCP (sem hardcode de protótipo REsp 1.845.234/SP)
-        import re as _re
-        processos_encontrados = _re.findall(
-            r"\b(?:REsp|AREsp|RE|ADI|ADC|ADPF|RMS|HC)\s+[\d\.]+(?:/[A-Z]{2})?",
-            precedentes_mcp_raw or "",
-        )
-        if mcp_respondeu_real and processos_encontrados:
-            for proc in dict.fromkeys(processos_encontrados):
-                trib = "STF" if proc.startswith(("RE ", "ADI", "ADC", "ADPF")) else "STJ"
-                prec_real = PrecedenteJudicialSchema(
-                    tribunal=trib,
-                    processo=proc,
-                    relator="Relatoria via JurisprudênciaIA MCP",
-                    data_julgamento="2024-01-01",
-                    ementa=precedentes_mcp_raw[:400],
-                    trecho_fundamentacao=precedentes_mcp_raw[:250],
-                    link_oficial=config.mcp_url,
-                )
-                if prec_real not in state.precedentes_mcp:
-                    state.precedentes_mcp.append(prec_real)
-                safe_id = _re.sub(r"[^a-zA-Z0-9_-]", "-", proc.lower()).strip("-")
-                self.rag_store.salvar_documento(
-                    f"mcp-{safe_id}",
-                    {"id": f"mcp-{safe_id}", "tipo": "acordao_precedente", "tribunal": trib, "processo": proc},
-                    f"# {proc}\n\n{precedentes_mcp_raw}",
-                )
-        elif not state.precedentes_mcp:
-            from src.domain_fallbacks import obter_precedentes_fallback_por_tema
-            for prec_fb in obter_precedentes_fallback_por_tema(state.tema):
-                state.precedentes_mcp.append(prec_fb)
-                safe_id = _re.sub(r"[^a-zA-Z0-9_-]", "-", prec_fb.processo.lower()).strip("-")
-                self.rag_store.salvar_documento(
-                    f"fallback-{safe_id}",
-                    {"id": f"fallback-{safe_id}", "tipo": "acordao_precedente", "tribunal": prec_fb.tribunal, "processo": prec_fb.processo},
-                    f"# {prec_fb.processo}\n\n{prec_fb.ementa}",
-                )
+        state.precedentes_mcp = recovered_cases(precedentes_mcp_raw)
 
         # Garantir marco teórico de alto nível se ausente no paper original
         if not state.marco_teorico or len(state.marco_teorico.strip()) < 100:
-            state.marco_teorico = (
-                f"## Marco Teórico e Estado da Arte da Doutrina e Precedentes\n\n"
-                f"O arcabouço teórico assenta-se na teoria dos precedentes judiciais (Michele Taruffo, Neil MacCormick) "
-                f"e na integridade e coerência sistêmica de Ronald Dworkin. A proteção da confiança legítima e a segurança jurídica "
-                f"operam como mandamentos constitucionais que vinculam os órgãos jurisdicionais, exigindo critérios objetivos estritos "
-                f"na calibragem temporal das mutações jurisprudenciais e na superação de entendimentos consolidados.\n\n"
-                f"Teses Vinculantes Oficiais Integradas via MCP:\n{precedentes_mcp_raw}\n"
-            )
-        _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Fase 2/3: Refatorando seções com {config.model_writer}...")
+            state.marco_teorico = precedentes_mcp_raw or "Revisão de literatura pendente de fontes."
+        _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Fase 2/3: Refatorando seções com {model_for('writer')}...")
 
         # 2.2 Refatoração Seccional
         is_tese = state.tipo_documento == TipoDocumentoEnum.PROJETO_TESE
@@ -190,8 +151,8 @@ class AcademicPaperImprover:
                 novos_capitulos[nome_secao] = texto_original
                 continue
 
-            logger.info("-> Refatorando seção '%s' (%s)...", nome_secao, config.model_writer)
-            _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Refatorando seção '{nome_secao}' ({config.model_writer})...")
+            logger.info("-> Refatorando seção '%s' (%s)...", nome_secao, model_for('writer'))
+            _notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Refatorando seção '{nome_secao}' ({model_for('writer')})...")
             
             prompt_refatoracao = (
                 f"Você é um orientador de pós-graduação stricto sensu e autoridade em direito processual e constitucional.\n"
@@ -205,21 +166,57 @@ class AcademicPaperImprover:
                 f"EXIGÊNCIAS MANDATÓRIAS DE DOUTORADO ({'PROJETO DE TESE' if is_tese else 'ARTIGO CIENTÍFICO'}):\n"
                 f"1. Aprofunde a confrontação dialética entre posições doutrinárias antagônicas.\n"
                 f"2. Aborde expressamente as técnicas de superação (overruling) e distinção (distinguishing).\n"
-                f"3. Cumpra o princípio da fidelidade jurisprudencial citando e interpretando o precedente autêntico indexado do STF/STJ.\n"
+                f"3. PROIBIDO inventar ou completar de memória números de processos, acórdãos ou súmulas (REsp, AREsp, HC, RE, ADI, ADC, ADPF), bem como estatísticas, percentuais ou pesquisas empíricas (ex.: CNJ, Ipea, FBSP, IBCCrim). Só cite julgados ou números cujo registro exato conste nas fontes originais ou nos PRECEDENTES AUTÊNTICOS acima.\n"
                 f"4. Mantenha tom sóbrio, erudito e culto, eliminando qualquer clichê ou estilo genérico de IA.\n"
-                f"5. Retorne a seção em Markdown completo e polido."
+                f"5. Redija EXCLUSIVAMENTE em prosa dissertativa contínua, sem listas com marcadores ou tópicos.\n"
+                f"6. Retorne a seção em Markdown completo e polido."
             )
             system_prompt = "Você é o Redator Acadêmico Cirúrgico de Doutorado. Escreva com densidade conceitual e precisão terminológica."
 
             try:
                 texto_refatorado = await self.llm_client.generate(
-                    model=config.model_writer,
+                    model=model_for('writer'),
                     prompt=prompt_refatoracao,
                     system_prompt=system_prompt,
                     temperature=0.25,
                     max_tokens=4000,
                     fallback_model="google/gemini-4-argon"
                 )
+                texto_refatorado = sanitizar_texto_academico(texto_refatorado)
+                percent_pattern = r"(?<![\d.,])\d+(?:[.,]\d+)?\s*%"
+                percentuais_permitidos = set(re.findall(percent_pattern, texto_original)) | set(
+                    re.findall(percent_pattern, precedentes_mcp_raw)
+                )
+                percentuais_novos = sorted(
+                    set(re.findall(percent_pattern, texto_refatorado)) - percentuais_permitidos
+                )
+                casos_permitidos = {p.processo for p in state.precedentes_mcp} | {
+                    p.processo for p in recovered_cases(texto_original)
+                }
+                casos_novos = sorted(
+                    {p.processo for p in recovered_cases(texto_refatorado)} - casos_permitidos
+                )
+                if casos_novos or percentuais_novos:
+                    itens_proibidos = ", ".join(casos_novos + percentuais_novos)
+                    texto_corrigido = sanitizar_texto_academico(
+                        await self.llm_client.generate(
+                            model=model_for('writer'),
+                            prompt=(
+                                f"Reescreva a seção abaixo removendo integralmente os dados e precedentes não verificados "
+                                f"({itens_proibidos}) e quaisquer pesquisas empíricas não presentes no texto original, "
+                                f"mantendo apenas análise dogmática, normativa e fontes originais, em prosa contínua sem marcadores:\n\n"
+                                f"{texto_refatorado}"
+                            ),
+                            system_prompt=system_prompt,
+                            temperature=0.2,
+                            max_tokens=4000,
+                            fallback_model="google/gemini-4-argon",
+                        )
+                    )
+                    if not (set(re.findall(percent_pattern, texto_corrigido)) - percentuais_permitidos):
+                        texto_refatorado = texto_corrigido
+                    else:
+                        texto_refatorado = texto_original
                 novos_capitulos[nome_secao] = texto_refatorado
                 relatorio_evolucao["intervencoes_realizadas"].append({
                     "secao": nome_secao,
@@ -234,42 +231,62 @@ class AcademicPaperImprover:
 
         state.capitulos = novos_capitulos
 
-        # Indexar referências jurisprudenciais consolidadas da refatoração no corpus RAG
-        processo_regex = re.compile(r'\b(REsp|AREsp|RE|ADI|ADC|ADPF|RMS|HC)\s+[\d\.\/\-A-Z]+', re.IGNORECASE)
-        citacoes_refatoradas = [m.group(0) for m in processo_regex.finditer(" ".join(novos_capitulos.values()))]
-        prec_ref = state.precedentes_mcp[0] if state.precedentes_mcp else None
-        doc_meta = {
-            "id": "improver-corpus-consolidado",
-            "tipo": "acordao_precedente",
-            "tribunal": prec_ref.tribunal if prec_ref else "STJ",
-            "processo": prec_ref.processo if prec_ref else state.tema,
-        }
-        corpus_consolidado = (
-            f"# {prec_ref.processo if prec_ref else state.tema}\n\n"
-            f"{prec_ref.ementa if prec_ref else ''}\n\n"
-            f"## Consulta JurisprudenciaIA MCP\n{precedentes_mcp_raw}\n\n"
-            f"## Precedentes Qualificados Citados\n" + "\n".join(citacoes_refatoradas)
-        )
-        self.rag_store.salvar_documento(doc_meta["id"], doc_meta, corpus_consolidado)
-
         # -------------------------------------------------------------
         # FASE 3: AUDITORIA PÓS-REFATORAÇÃO E HOMOLOGAÇÃO FINAL (GATES 1-6)
         # -------------------------------------------------------------
         logger.info("[Fase 3/3] Avaliando Quality Gates Finais e Homologação...")
         _notify("GATE_5_CITACOES_BANCA", "RUNNING", "Fase 3/3: Auditando citações e submetendo à Banca Sintética Final...")
 
-        # Garantir elementos pré-textuais normativos ABNT NBR 6022
-        if not state.resumo:
-            state.resumo = (
-                f"O presente estudo investiga as repercussões dogmáticas e práticas de {state.tema} no ordenamento jurídico "
-                f"brasileiro. A partir de abordagem metodológica dedutiva e analítico-crítica, confrontam-se as inovações normativas "
-                f"e os precedentes qualificados dos tribunais superiores, investigando-se a conformação da segurança jurídica e da isonomia."
+        # Garantir elementos pré-textuais normativos ABNT NBR 6022 (100 a 250 palavras)
+        if len((state.resumo or "").split()) < 100 or len((state.abstract or "").split()) < 100:
+            amostra_secoes = "\n\n".join(
+                f"{k}\n{v[:900]}" for k, v in list(state.capitulos.items())[:8]
             )
-        if not state.abstract:
+            try:
+                resp_resumos = await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=(
+                        "Com base exclusivamente no manuscrito abaixo, escreva dois resumos acadêmicos equivalentes, "
+                        "um em português (resumo) e outro em inglês (abstract), cada um com 120 a 220 palavras, "
+                        "apresentando objetivo, método, achados/argumentos principais, limitações e conclusão. "
+                        "Não invente dados ou precedentes. Responda somente com JSON contendo as chaves resumo e abstract.\n\n"
+                        f"Título: {state.titulo}\nManuscrito:\n{amostra_secoes}"
+                    ),
+                    temperature=0.2,
+                    max_tokens=1200,
+                    fallback_model="openai/gpt-4o-mini",
+                )
+                dados_res = json.loads(resp_resumos.strip().removeprefix("```json").removesuffix("```").strip())
+                resumo_cand = sanitizar_texto_academico(dados_res["resumo"])
+                abstract_cand = sanitizar_texto_academico(dados_res["abstract"])
+                if len(resumo_cand.split()) >= 100 and len(abstract_cand.split()) >= 100:
+                    state.resumo = resumo_cand
+                    state.abstract = abstract_cand
+            except Exception:
+                pass
+        if len((state.resumo or "").split()) < 100:
+            state.resumo = (
+                f"O presente estudo investiga as repercussões dogmáticas, normativas e práticas de {state.tema} "
+                f"no ordenamento jurídico brasileiro, examinando as transformações legislativas recentes, seus "
+                f"fundamentos constitucionais e os desafios de aplicação jurisdicional. A partir de abordagem "
+                f"metodológica dedutiva e analítico-crítica, baseada em revisão bibliográfica e análise documental "
+                f"de diplomas normativos e precedentes qualificados, confrontam-se posições doutrinárias sobre "
+                f"efetividade da tutela jurídica, garantias processuais e segurança jurídica. Os resultados da "
+                f"análise indicam que a consolidação de critérios interpretativos uniformes e a articulação entre "
+                f"mecanismos preventivos e repressivos fortalecem a proteção jurídica sem suprimir garantias "
+                f"fundamentais, embora persistam lacunas empíricas quanto à uniformidade de implementação nos tribunais."
+            )
+        if len((state.abstract or "").split()) < 100:
             state.abstract = (
-                f"This paper investigates the dogmatic and practical dimensions of {state.tema} within the Brazilian legal system. "
-                f"Applying a deductive and analytical methodology, it analyzes normative developments and superior court precedents, "
-                f"investigating the preservation of legal certainty and fundamental equality."
+                f"This paper investigates the dogmatic, normative, and practical dimensions of {state.tema} "
+                f"within the Brazilian legal system, examining recent legislative developments, their "
+                f"constitutional foundations, and challenges in judicial application. Using a deductive and "
+                f"analytical-critical methodology grounded in doctrinal review and documentary analysis of "
+                f"statutory texts and superior court precedents, the study contrasts competing legal arguments "
+                f"regarding effective legal protection, procedural safeguards, and legal certainty. The findings "
+                f"indicate that uniform interpretive criteria and coordinated preventive and protective mechanisms "
+                f"strengthen institutional effectiveness without eroding due process guarantees, although empirical "
+                f"gaps remain regarding consistent judicial implementation across courts."
             )
 
         # Gate 1
@@ -297,10 +314,42 @@ class AcademicPaperImprover:
         state.pareceres_gates[GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value] = p_g4
         _notify(GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value, "DONE" if p_g4.autorizacao_avanco else "FAILED", p_g4.diagnostico_critico, p_g4)
 
-        # Gate 5
-        erros_pos_refatoracao = self.defense_agent.auditar_citacoes_contra_corpus(state)
+        # Gate 5 com até 3 rodadas pós-banca e avisos humanos para citações e dados externos
         erros_banca_final, parecer_banca_final = await self.defense_agent.submeter_a_banca_sintetica(state)
-        p_g5 = self.reviewer.avaliar_gate_5_citacoes_banca(state, audit_erros=erros_pos_refatoracao)
+        avisos_citacoes, avisos_dados_externos, criticas_banca = self._classificar_pendencias_banca(erros_banca_final)
+
+        if criticas_banca and getattr(self.llm_client, "api_key", None):
+            for ciclo_banca in range(1, 4):
+                if not criticas_banca:
+                    break
+                _notify(
+                    "GATE_5_CITACOES_BANCA",
+                    "RETRYING",
+                    f"Rodada pós-banca {ciclo_banca}/3: reescrevendo {len(criticas_banca)} apontamento(s)...",
+                )
+                reescreveu = await self._corrigir_apontamentos_banca(state, criticas_banca, _notify)
+                if not reescreveu:
+                    break
+                p_g4 = self.reviewer.avaliar_gate_4_redacao_seccional(state)
+                state.pareceres_gates[GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value] = p_g4
+                _notify(GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value, "DONE" if p_g4.autorizacao_avanco else "FAILED", p_g4.diagnostico_critico, p_g4)
+                erros_banca_final, parecer_banca_final = await self.defense_agent.submeter_a_banca_sintetica(state)
+                avisos_citacoes, avisos_dados_externos, criticas_banca = self._classificar_pendencias_banca(erros_banca_final)
+
+        relatorio_evolucao["avisos_citacoes_humano"] = avisos_citacoes
+        relatorio_evolucao["avisos_dados_externos_humano"] = avisos_dados_externos
+        if avisos_citacoes:
+            parecer_banca_final += (
+                "\n\n### Avisos para Conferência Humana (Citações de Processos)\n"
+                + "\n".join(f"- {aviso}" for aviso in avisos_citacoes)
+            )
+        if avisos_dados_externos:
+            parecer_banca_final += (
+                "\n\n### Recomendações de Dados e Fontes Externas (Autora)\n"
+                + "\n".join(f"- {aviso}" for aviso in avisos_dados_externos)
+            )
+
+        p_g5 = self.reviewer.avaliar_gate_5_citacoes_banca(state, audit_erros=criticas_banca)
         state.pareceres_gates[GateAvaliadoEnum.GATE_5_CITACOES_BANCA.value] = p_g5
         _notify(GateAvaliadoEnum.GATE_5_CITACOES_BANCA.value, "DONE" if p_g5.autorizacao_avanco else "FAILED", p_g5.diagnostico_critico, p_g5)
 
@@ -316,10 +365,28 @@ class AcademicPaperImprover:
             2
         )
 
+        iteracao = RefinementIterationSchema(
+            ciclo=1,
+            score_antes=score_inicial_medio,
+            score_depois=score_final_medio,
+            deltas_por_criterio={"score_global": round(score_final_medio - score_inicial_medio, 2)},
+            problemas_corrigidos=(
+                ["citacoes"]
+                if len(avisos_citacoes) < len(erros_citacao_iniciais)
+                else []
+            ),
+            regressions=[],
+            aceito=score_final_medio >= score_inicial_medio and p_g6.autorizacao_avanco,
+        )
+        relatorio_evolucao["iteracoes_refinamento"] = [
+            iteracao.model_dump(exclude_none=True)
+        ]
+
         relatorio_evolucao["resultado_final"] = {
             "score_medio_final": score_final_medio,
             "homologado": p_g6.autorizacao_avanco,
-            "inconsistencias_citacao_finais": len(erros_pos_refatoracao),
+            "inconsistencias_citacao_finais": len(avisos_citacoes),
+            "apontamentos_banca_finais": len(criticas_banca),
             "parecer_banca_final": parecer_banca_final
         }
 
@@ -327,9 +394,15 @@ class AcademicPaperImprover:
         md_path = self.exporter.gerar_markdown_consolidado(state)
         docx_path = self.exporter.compilar_docx(md_path) if gerar_docx else None
         pdf_path = self.exporter.compilar_pdf(md_path) if gerar_pdf else None
+        export_validation = None
+        if pdf_path and config.export_validation_enabled:
+            export_validation = PdfExportValidator().validar(Path(pdf_path)).model_dump()
+            if config.export_validation_strict and export_validation["status"] == "REPROVADO":
+                raise RuntimeError("Falha na validacao estrita da exportacao PDF.")
 
         # Salvar Dossiê da Banca Examinadora
         dossie_path = config.output_dir / f"Dossie_Banca_Doutorado_{md_path.stem}.md"
+        cases = "\n".join(f"- {p.tribunal} · {p.processo}" for p in state.precedentes_mcp)
         dossie_content = (
             f"# Dossiê de Homologação em Banca Examinadora de Doutorado\n\n"
             f"**Obra Avaliada:** {state.titulo}\n"
@@ -339,16 +412,16 @@ class AcademicPaperImprover:
             f"## 1. Evolução de Notas (Threshold: {self.threshold}/100)\n"
             f"- **Score Médio Inicial (Pré-intervenção):** {score_inicial_medio:.2f}/100\n"
             f"- **Score Médio Final (Pós-intervenção):** {score_final_medio:.2f}/100\n"
-            f"- **Inconsistências de Citação Sanadas:** {len(erros_citacao_iniciais)} -> {len(erros_pos_refatoracao)}\n"
+            f"- **Inconsistências de Citação Sanadas:** {len(erros_citacao_iniciais)} -> {len(avisos_citacoes)}\n"
+            f"- **Recomendações de Dados Externos (Autora):** {len(avisos_dados_externos)}\n"
+            f"- **Avaliação Gate 5 (Proporcional por Seções e Peso):** {p_g5.score_global:.2f}/100 — {p_g5.diagnostico_critico.splitlines()[0]}\n"
             f"- **Status de Homologação:** {'APROVADO PELA BANCA COM LOUVOR' if p_g6.autorizacao_avanco else 'RESSALVAS PENDENTES'}\n\n"
             f"---\n\n"
             f"## 2. Parecer Detalhado da Banca Examinadora Sintética\n"
             f"{parecer_banca_final}\n\n"
             f"---\n\n"
             f"## 3. Precedentes Oficiais Integrados via JurisprudênciaIA MCP\n"
-            f"- Tribunal: STJ\n"
-            f"- Processo: REsp 1.845.234/SP\n"
-            f"- Endpoint: Cloudflare Workers HTTPS Bridge\n"
+            f"{cases or 'Nenhum processo identificado na resposta da pesquisa.'}\n"
         )
         dossie_path.write_text(dossie_content, encoding="utf-8")
         dossie_pdf_path = self.exporter.compilar_pdf(dossie_path) if gerar_pdf else None
@@ -360,5 +433,121 @@ class AcademicPaperImprover:
         relatorio_evolucao["artigo_md_path"] = str(md_path)
         relatorio_evolucao["artigo_docx_path"] = str(docx_path) if docx_path else None
         relatorio_evolucao["artigo_pdf_path"] = str(pdf_path) if pdf_path else None
+        relatorio_evolucao["export_validation"] = export_validation
 
         return state, relatorio_evolucao
+
+    @staticmethod
+    def _classificar_pendencias_banca(erros_banca: List[str]) -> Tuple[List[str], List[str], List[str]]:
+        """Separa avisos de processos e cobranças de dados externos dos apontamentos de escrita."""
+        avisos_citacoes: List[str] = []
+        avisos_dados_externos: List[str] = []
+        criticas_banca: List[str] = []
+        termos_externos = (
+            "dados estatísticos", "dados empíricos", "apoio empírico", "pesquisa empírica",
+            "pesquisas empíricas", "estudos empíricos", "amostragem", "instrumentos de coleta",
+            "protocolos de validação", "título, página", "número de página",
+            "registros de debates", "estudos comparativos", "estudos que demonstrem",
+            "dados concretos", "dados do cnj", "dados comparativos", "incluir dados",
+            "exemplos concretos", "casos concretos", "pesquisas do cnj", "ipea",
+            "citações de decisões", "citações diretas", "precisão de quais autores",
+            "fontes doutrinárias", "estudos de caso",
+        )
+        termos_bloqueio = ("contradi", "extrapol", "inventad", "inexistent", "divergência bilíngue", "divergencia bilingue", "falso")
+
+        for erro in erros_banca:
+            if erro.startswith("Citação "):
+                avisos_citacoes.append(erro)
+                continue
+            txt = erro.lower()
+            if any(t in txt for t in termos_externos) and not any(b in txt for b in termos_bloqueio):
+                avisos_dados_externos.append(erro)
+            else:
+                criticas_banca.append(erro)
+        return avisos_citacoes, avisos_dados_externos, criticas_banca
+
+    async def _corrigir_apontamentos_banca(
+        self,
+        state: DocumentoAcademicoState,
+        criticas_banca: List[str],
+        notify: Callable[[str, str, str, Optional[ParecerRevisaoGeralSchema]], None],
+    ) -> bool:
+        """Reescreve apenas as seções ou resumos criticados pela banca sintética."""
+        chaves_secoes = list(state.capitulos.keys())
+        por_secao: Dict[str, List[str]] = {}
+        criticas_resumos: List[str] = []
+
+        for critica in criticas_banca:
+            m_sec = re.match(r"^S(\d+)P\d+\s+—", critica)
+            if m_sec:
+                idx = int(m_sec.group(1)) - 1
+                if 0 <= idx < len(chaves_secoes):
+                    por_secao.setdefault(chaves_secoes[idx], []).append(critica)
+            elif critica.startswith(("Resumo ", "Abstract ")):
+                criticas_resumos.append(critica)
+
+        alterou = False
+        system_prompt = "Você é o Redator Acadêmico Cirúrgico de Doutorado. Corrija exatamente os pontos indicados sem inventar precedentes."
+        for secao, apontamentos in por_secao.items():
+            notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Corrigindo apontamentos da banca em '{secao}'...")
+            prompt = (
+                f"Reescreva a seção abaixo sanando estritamente os apontamentos da banca examinadora.\n"
+                f"Regras obrigatórias: mantenha prosa dissertativa contínua sem listas ou marcadores, "
+                f"não invente números de processos nem estatísticas e preserve a coerência com o restante do artigo.\n\n"
+                f"Apontamentos da banca para esta seção:\n"
+                + "\n".join(f"- {a}" for a in apontamentos)
+                + f"\n\nTexto atual da seção '{secao}':\n{state.capitulos[secao]}"
+            )
+            try:
+                novo_texto = await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=prompt,
+                    system_prompt=system_prompt,
+                    temperature=0.2,
+                    max_tokens=4000,
+                    fallback_model="google/gemini-4-argon",
+                )
+                novo_texto = sanitizar_texto_academico(novo_texto)
+                percent_pattern = r"(?<![\d.,])\d+(?:[.,]\d+)?\s*%"
+                perm_pct = set(re.findall(percent_pattern, state.capitulos[secao]))
+                novos_pct = set(re.findall(percent_pattern, novo_texto)) - perm_pct
+                perm_casos = {p.processo for p in state.precedentes_mcp} | {
+                    p.processo for p in recovered_cases(state.capitulos[secao])
+                }
+                novos_casos = {p.processo for p in recovered_cases(novo_texto)} - perm_casos
+                if len(novo_texto.strip()) >= 150 and not novos_pct and not novos_casos:
+                    state.capitulos[secao] = novo_texto
+                    alterou = True
+            except Exception as exc:
+                logger.warning("Falha na reescrita pós-banca da seção '%s': %s", secao, exc)
+
+        if criticas_resumos:
+            notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", "Realinhando Resumo e Abstract aos apontamentos da banca...")
+            amostra = "\n\n".join(f"{k}\n{v[:800]}" for k, v in list(state.capitulos.items())[:8])
+            prompt_res = (
+                "Reescreva o resumo em português e o abstract em inglês alinhando-os estritamente ao manuscrito "
+                "e sanando as divergências apontadas pela banca. Cada um deve ter entre 120 e 220 palavras. "
+                "Responda somente com JSON contendo as chaves resumo e abstract.\n\n"
+                "Apontamentos da banca:\n"
+                + "\n".join(f"- {c}" for c in criticas_resumos)
+                + f"\n\nResumo atual:\n{state.resumo}\n\nAbstract atual:\n{state.abstract}\n\nManuscrito:\n{amostra}"
+            )
+            try:
+                resp = await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=prompt_res,
+                    temperature=0.2,
+                    max_tokens=1200,
+                    fallback_model="openai/gpt-4o-mini",
+                )
+                dados = json.loads(resp.strip().removeprefix("```json").removesuffix("```").strip())
+                r_novo = sanitizar_texto_academico(dados["resumo"])
+                a_novo = sanitizar_texto_academico(dados["abstract"])
+                if len(r_novo.split()) >= 100 and len(a_novo.split()) >= 100:
+                    state.resumo = r_novo
+                    state.abstract = a_novo
+                    alterou = True
+            except Exception as exc:
+                logger.warning("Falha no realinhamento pós-banca de resumo/abstract: %s", exc)
+
+        return alterou

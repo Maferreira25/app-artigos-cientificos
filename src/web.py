@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import uuid
@@ -5,11 +6,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, BackgroundTasks, Depends
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.config import config
+from src.config import config, model_for
+from src.books_catalog import BooksCatalogService, MAX_PDF_BYTES
+from src.importer import PdfExtractionError
+from src.model_selection import ROLES, router as models_router, use_model_preferences
+from src.agents.research_advisor import Consultation, Guidance, advise
+from src.workshop import router as workshop_router
 from src.schemas import TipoDocumentoEnum
 from src.exporter import AcademicExporter
 from src.rag_store import RagStore
@@ -21,6 +27,7 @@ from src.web_jobs import (
     GATE_LABELS,
     GATE_ORDER,
     JOBS_STORE,
+    GenerateBatchRequest,
     GeneratePaperRequest,
     TranslatePaperRequest,
     criar_job,
@@ -28,6 +35,9 @@ from src.web_jobs import (
     executar_job_geracao,
     executar_job_melhoria,
     executar_job_traducao,
+    listar_etapas_job,
+    resumir_lote,
+    retomar_job,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,6 +59,9 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR), check_dir=False), name="static")
+app.include_router(models_router)
+app.include_router(workshop_router)
+model_preferences = [Depends(use_model_preferences)]
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -60,11 +73,11 @@ async def index_page():
     return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
 
 
-@app.get("/api/config")
-async def get_system_config():
+@app.get("/api/config", dependencies=model_preferences)
+def get_system_config():
     """Retorna informações de configuração dos modelos e servidor MCP para exibição no painel."""
+    store = RagStore()
     try:
-        store = RagStore()
         docs = store.listar_documentos()
         corpus_count = len(docs)
     except Exception:
@@ -73,32 +86,188 @@ async def get_system_config():
         "mcp_url": config.mcp_url,
         "approval_threshold": config.approval_threshold,
         "corpus_count": corpus_count,
-        "models": {
-            "supervisor": config.model_supervisor,
-            "literature": config.model_literature,
-            "methodology": config.model_methodology,
-            "writer": config.model_writer,
-            "defense": config.model_defense,
-        },
-        "gates": [GATE_LABELS[k] for k in GATE_ORDER],
+        "qdrant_collections": store.resumo_colecoes(),
+        "models": {role: model_for(role) for role in ROLES},
+        "gates": [{"numero": GATE_LABELS[k]["numero"], "titulo": GATE_LABELS[k]["titulo"],
+                   "modelo": model_for(GATE_LABELS[k]["role"])} for k in GATE_ORDER],
     }
 
 
-@app.post("/api/generate")
+@app.post("/api/research-advisor", response_model=Guidance, dependencies=model_preferences)
+async def consult_research_advisor(req: Consultation):
+    try:
+        return await advise(req)
+    except ConnectionError as exc:
+        raise HTTPException(503, str(exc)) from None
+    except (ValueError, RuntimeError):
+        raise HTTPException(502, "O orientador não conseguiu responder. Tente enviar novamente.") from None
+
+
+def _validar_book_id_selecionado(book_id: Optional[str]) -> Optional[str]:
+    if not book_id or not book_id.strip():
+        return None
+    bid = book_id.strip()
+    livro = BooksCatalogService().obter_livro(bid)
+    if not livro:
+        raise HTTPException(status_code=404, detail=f"Livro indicado '{bid}' não encontrado no acervo.")
+    if not livro.get("available"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"O livro '{livro.get('title', bid)}' ainda está em processamento ({livro.get('status')}).",
+        )
+    return bid
+
+
+@app.get("/api/books")
+def list_books_catalog(q: str = "", page: int = 1, page_size: int = 15):
+    """Lista em modo leitura as obras indexadas no catálogo com busca opcional e paginação."""
+    try:
+        return BooksCatalogService().listar_livros(query=q, page=page, page_size=page_size)
+    except Exception as exc:
+        logger.warning("Erro ao consultar catálogo de livros: %s", exc)
+        raise HTTPException(status_code=503, detail="Catálogo de livros temporariamente indisponível.") from None
+
+
+@app.post("/api/books/upload")
+async def upload_book_pdf(
+    background_tasks: BackgroundTasks,
+    arquivo: UploadFile = File(...),
+    titulo: str = Form(default="", max_length=240),
+    autor: str = Form(default="", max_length=240),
+    edicao: str = Form(default="", max_length=120),
+    x_books_upload_token: Optional[str] = Header(default=None),
+):
+    """Recebe um PDF, valida formato/legibilidade/duplicidade e inicia ingestão em segundo plano."""
+    content = await arquivo.read(MAX_PDF_BYTES + 1)
+    service = BooksCatalogService()
+    try:
+        record, paginas, created = await asyncio.to_thread(
+            service.preparar_upload_pdf,
+            content=content,
+            filename=arquivo.filename or "livro.pdf",
+            title=titulo,
+            author=autor,
+            edition=edicao,
+            upload_token=x_books_upload_token,
+        )
+        if not created and record.get("status") == "FAILED" and not paginas:
+            from src.importer import AcademicPaperImporter
+            paginas = await asyncio.to_thread(AcademicPaperImporter().extrair_paginas_pdf, content)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except PdfExtractionError as exc:
+        status_code = 413 if exc.code == "file_too_large" else 422
+        raise HTTPException(
+            status_code=status_code,
+            detail={"message": str(exc), "code": exc.code, "action": exc.action},
+        ) from None
+
+    if created:
+        background_tasks.add_task(
+            service.processar_ingestao_livro,
+            book_id=record["book_id"],
+            content=content,
+            paginas=paginas,
+        )
+    elif record.get("status") == "FAILED":
+        service.repo.update_status(record["book_id"], "QUEUED", error="", action_hint="")
+        background_tasks.add_task(
+            service.processar_ingestao_livro,
+            book_id=record["book_id"],
+            content=content,
+            paginas=paginas,
+        )
+
+    return {
+        "book_id": record["book_id"],
+        "status": record["status"],
+        "deduplicated": not created,
+        "title": record["title"],
+        "author": record["author"],
+        "edition": record.get("edition") or "",
+        "pages_total": record.get("pages_total") or 0,
+    }
+
+
+@app.get("/api/books/{book_id}/status")
+def get_book_upload_status(book_id: str):
+    """Consulta o andamento da indexação ou disponibilidade de uma obra por ID."""
+    service = BooksCatalogService()
+    rec = service.repo.get_by_id(book_id)
+    if rec:
+        return {
+            "book_id": rec["book_id"],
+            "status": rec["status"],
+            "available": rec["status"] == "AVAILABLE",
+            "title": rec["title"],
+            "author": rec["author"],
+            "edition": rec.get("edition") or "",
+            "pages_total": rec.get("pages_total") or 0,
+            "chunks_total": rec.get("chunks_total") or 0,
+            "chunks_indexed": rec.get("chunks_indexed") or 0,
+            "error": rec.get("error") or "",
+            "action_hint": rec.get("action_hint") or "",
+        }
+    livro = service.obter_livro(book_id)
+    if livro:
+        return livro
+    raise HTTPException(status_code=404, detail="Livro não encontrado.")
+
+
+@app.post("/api/generate", dependencies=model_preferences)
 async def start_generate_paper(req: GeneratePaperRequest, background_tasks: BackgroundTasks):
     """Inicia um job assíncrono para gerar um novo paper/tese do zero."""
+    _validar_book_id_selecionado(req.book_id)
     job_id = criar_job(
         mode="GENERATE",
         titulo=req.titulo,
         tema=req.tema,
         threshold=req.threshold,
         initial_log=f"Iniciando pipeline para '{req.titulo}'...",
+        request_payload=req.model_dump(mode="json"),
     )
     background_tasks.add_task(executar_job_geracao, job_id, req)
     return {"job_id": job_id, "status": "QUEUED"}
 
 
-@app.post("/api/improve")
+@app.post("/api/generate/batch", dependencies=model_preferences)
+async def start_generate_batch(req: GenerateBatchRequest, background_tasks: BackgroundTasks):
+    """Inicia até dez jobs independentes de geração com rastreabilidade de lote."""
+    for item in req.items:
+        _validar_book_id_selecionado(item.book_id)
+    batch_id = str(uuid.uuid4())
+    job_ids = []
+    batch_size = len(req.items)
+    parent_job_id = criar_job(
+        mode="BATCH",
+        titulo=f"Lote de geração ({batch_size} itens)",
+        tema="Geração acadêmica em lote",
+        threshold=config.approval_threshold,
+        initial_log=f"Lote criado com {batch_size} itens.",
+        request_payload={"batch_id": batch_id},
+        batch_id=batch_id,
+        batch_size=batch_size,
+    )
+    for index, item in enumerate(req.items):
+        job_id = criar_job(
+            mode="GENERATE",
+            titulo=item.titulo,
+            tema=item.tema,
+            threshold=item.threshold,
+            initial_log=f"Iniciando item {index + 1}/{batch_size} do lote...",
+            idioma=item.idioma,
+            request_payload=item.model_dump(mode="json"),
+            batch_id=batch_id,
+            batch_index=index,
+            batch_size=batch_size,
+            parent_job_id=parent_job_id,
+        )
+        job_ids.append(job_id)
+        background_tasks.add_task(executar_job_geracao, job_id, item)
+    return {"batch_id": batch_id, "parent_job_id": parent_job_id, "job_ids": job_ids, "status": "QUEUED"}
+
+
+@app.post("/api/improve", dependencies=model_preferences)
 async def start_improve_paper(
     background_tasks: BackgroundTasks,
     arquivo: Optional[UploadFile] = File(None),
@@ -143,6 +312,14 @@ async def start_improve_paper(
         tema="Auditoria e Elevação para Banca de Doutorado",
         threshold=threshold,
         initial_log=f"Arquivo recebido ({saved_draft.name}). Iniciando auditoria da Banca...",
+        request_payload={
+            "arquivo_path": str(saved_draft),
+            "titulo_customizado": titulo.strip() if titulo and titulo.strip() else None,
+            "threshold": threshold,
+            "gerar_pdf": gerar_pdf,
+            "gerar_docx": gerar_docx,
+            "tipo_documento": tipo_documento.value,
+        },
     )
     background_tasks.add_task(
         executar_job_melhoria,
@@ -166,6 +343,37 @@ async def get_job_status(job_id: str):
     return job
 
 
+@app.get("/api/batches/{batch_id}")
+async def get_batch_status(batch_id: str):
+    """Retorna o progresso agregado e os jobs de um lote de geração."""
+    batch = resumir_lote(batch_id)
+    if not batch:
+        raise HTTPException(status_code=404, detail="Lote não encontrado.")
+    return batch
+
+@app.get("/api/jobs/{job_id}/steps")
+async def get_job_steps(job_id: str):
+    """Consulta checkpoints persistidos de um job."""
+    if not obter_job(job_id):
+        raise HTTPException(status_code=404, detail="Job nÃ£o encontrado.")
+    return {"job_id": job_id, "steps": listar_etapas_job(job_id)}
+
+@app.post("/api/jobs/{job_id}/resume", dependencies=model_preferences)
+async def resume_job(job_id: str, background_tasks: BackgroundTasks):
+    """Agenda a retomada de um job falho, com claim atomico no SQLite."""
+    job = obter_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job nao encontrado.")
+    if job.get("status") not in {"FAILED", "RESUMABLE"}:
+        raise HTTPException(status_code=409, detail="Somente jobs falhos podem ser retomados.")
+    if job.get("mode") == "BATCH":
+        raise HTTPException(status_code=409, detail="O job-pai do lote não é retomado diretamente; retome os itens filhos.")
+    if not job.get("request_payload"):
+        raise HTTPException(status_code=409, detail="Job antigo nao possui payload para retomada.")
+    background_tasks.add_task(retomar_job, job_id)
+    return {"job_id": job_id, "status": "QUEUED"}
+
+
 @app.post("/api/translate")
 async def translate_output_paper(req: TranslatePaperRequest, background_tasks: BackgroundTasks):
     """Traduz um manuscrito Markdown gerado em output/ entre Português ('pt') e Espanhol ('es')."""
@@ -182,6 +390,7 @@ async def translate_output_paper(req: TranslatePaperRequest, background_tasks: B
         threshold=config.approval_threshold,
         initial_log=f"Iniciando tradução de '{target.name}' para '{dest}'...",
         idioma=dest,
+        request_payload={"request": req.model_dump(mode="json"), "source_path": str(target)},
     )
     background_tasks.add_task(executar_job_traducao, job_id, req, target)
     return {"job_id": job_id, "status": "QUEUED"}

@@ -81,5 +81,6 @@ async def test_orchestrator_retries_rejected_gate_and_succeeds(tmp_path, monkeyp
     )
 
     assert chamadas_epistemic["count"] == 2
-    assert state.status_geral == "HOMOLOGADO_SUCESSO"
+    assert state.status_geral == "REPROVADO_GATE_2"
+    assert state.precedentes_mcp == []
     assert any(ev["status"] == "RETRYING" and ev["gate"] == "GATE_1_EPISTEMICO" for ev in eventos)

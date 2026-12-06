@@ -17,10 +17,89 @@ Desenvolvido segundo a metodologia **Spec-Driven Development (SDD)** do **GitHub
 
 ## 🚀 Como Executar
 
-### 1. Testes Automatizados (43 Testes · 100% Aprovados)
+### Ambiente virtual recomendado
+
+No Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev,documents,e2e]"
+playwright install chromium
+```
+
+Valide o ambiente com:
+
+```powershell
+python -m pip check
+pytest -q
+```
+
+### 1. Testes Automatizados (80 aprovados, 4 integrações externas opt-in)
 ```bash
 python -m pytest tests/ -v
 ```
+
+Estado verificado em 30/11/2026: existem 84 testes coletados, dos quais 80 são locais e 4 são integrações externas opt-in. A suíte local previamente validada possui 80 testes aprovados.
+
+### Dashboard Web e geração em lote
+
+Inicie o dashboard local com:
+
+```bash
+uvicorn src.web:app --reload
+```
+
+Além da geração individual, o dashboard oferece geração em lote pela aba **Histórico**. O endpoint aceita de 1 a 10 itens:
+
+```http
+POST /api/generate/batch
+Content-Type: application/json
+```
+
+```json
+{
+  "items": [
+    {"titulo": "Título do artigo", "tema": "Tema central", "idioma": "pt"},
+    {"titulo": "Título do projeto", "tema": "Questão de pesquisa", "idioma": "es"}
+  ]
+}
+```
+
+O retorno contém `batch_id` e os `job_ids` individuais. Consulte o progresso agregado com `GET /api/batches/{batch_id}` ou acompanhe cada job com `GET /api/jobs/{job_id}`. Jobs de geração, melhoria e tradução possuem retomada por checkpoints através de `POST /api/jobs/{job_id}/resume` quando falham.
+
+O lote é agendado sequencialmente pelo mecanismo local de tarefas em segundo plano. A execução individual continua idempotente nos checkpoints concluídos e os artefatos Markdown, SVG, DOCX e PDF são gravados atomicamente.
+
+Cada lote possui um job-pai persistido em SQLite (`mode=BATCH`), associado aos jobs filhos por `parent_job_id`. O job-pai não é retomado diretamente; a recuperação deve ser feita nos itens filhos falhos.
+
+### Integrações reais e auditoria de acessibilidade
+
+Os testes contra serviços externos são opt-in para evitar custos e efeitos colaterais:
+
+```bash
+$env:RUN_REAL_RAG_INTEGRATION="1"      # leitura Supabase + consulta Qdrant
+$env:RUN_REAL_MCP_INTEGRATION="1"      # consulta MCP
+$env:RUN_REAL_LLM_INTEGRATION="1"      # chamada do provedor configurado (Gemini ou OpenRouter)
+pytest -m integration -q
+```
+
+Para usar a chave Gemini no pipeline, configure `LLM_PROVIDER=gemini` e
+`GEMINI_MODEL` no `.env`. O teste real de LLM também aceita
+`REAL_LLM_PROVIDER=gemini` para selecionar explicitamente esse provedor.
+
+As dependências devem ser atualizadas somente no ambiente virtual do projeto:
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install --upgrade -e ".[documents,dev,e2e]"
+python -m pip check
+python -m pytest -q
+```
+
+Após a atualização, revisar o diff de `pyproject.toml` e repetir os testes
+externos opt-in antes de promover a alteração para uso no frontend.
+
+O teste E2E do painel executa em Chromium e verifica nomes acessíveis, idioma `pt-BR`, fluxo de submissão e progresso do lote. Para instalar o suporte opcional: `pip install -e ".[e2e]"` e `playwright install chromium`.
 
 ### 2. Executar o Pipeline Acadêmico
 ```bash
@@ -34,8 +113,12 @@ python -m src.cli corpus
 
 ### 4. Testar Conexão com o Servidor MCP
 ```bash
-python -m src.cli test-mcp --url http://localhost:8787
+python -m src.cli test-mcp
 ```
+
+Para o MCP.ai, preencha `MCP_SERVER_URL`, `MCP_BEARER_TOKEN` e
+`MCP_BUILDER_TOKEN` no `.env`. O cliente envia os dois headers de autenticação
+automaticamente; não inclua o prefixo `Bearer` no valor do token.
 
 ---
 

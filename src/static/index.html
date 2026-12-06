@@ -23,11 +23,13 @@
       --sidebar-active-text: #ffffff;
       --sidebar-active-border: #3b82f6;
 
-      --bg: #f8f6f0;
-      --bg-subtle: #f2efe7;
+      --bg: #eef1f4;
+      --bg-subtle: #e5e9ee;
       --surface: #ffffff;
       --surface-elevated: #ffffff;
       --surface-card: #fdfcf9;
+      --field-bg: #f1f3f5;
+      --help-card-bg: #eef1f4;
       --ink: #17202a;
       --ink-secondary: #475569;
       --muted: #64748b;
@@ -53,9 +55,9 @@
       --status-err: #dc2626;
       --status-err-tint: #fee2e2;
 
-      --border: #e2ddd3;
+      --border: #cbd5df;
       --border-strong: #cbd5e1;
-      --card-border: #e5e0d5;
+      --card-border: #d5dce4;
 
       --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
       --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -87,6 +89,8 @@
       --surface: #111a2c;
       --surface-elevated: #152238;
       --surface-card: #0f1827;
+      --field-bg: #1b2636;
+      --help-card-bg: #172334;
       --ink: #f8fafc;
       --ink-secondary: #cbd5e1;
       --muted: #94a3b8;
@@ -112,9 +116,9 @@
       --status-err: #ef4444;
       --status-err-tint: #450a0a;
 
-      --border: #1e293b;
+      --border: #334155;
       --border-strong: #334155;
-      --card-border: #1e2d45;
+      --card-border: #334155;
     }
 
     *, *::before, *::after {
@@ -126,7 +130,7 @@
     html, body {
       height: 100%;
       font-family: var(--font-sans);
-      font-size: 15px;
+      font-size: 16px;
       line-height: 1.5;
       color: var(--ink);
       background-color: var(--bg);
@@ -211,7 +215,7 @@
       align-items: center;
       gap: 0.75rem;
       padding: 0.7rem 0.85rem;
-      border-radius: 8px;
+      border-radius: 6px;
       color: var(--sidebar-muted);
       text-decoration: none;
       font-size: 0.85rem;
@@ -325,7 +329,7 @@
       width: 3px;
       height: 28px;
       background: var(--gold);
-      border-radius: 999px;
+      border-radius: 10px;
     }
 
     .topbar-main-title {
@@ -355,7 +359,7 @@
       align-items: center;
       gap: 0.45rem;
       padding: 0.35rem 0.75rem;
-      border-radius: 999px;
+      border-radius: 10px;
       background: var(--bg-subtle);
       border: 1px solid var(--border);
       font-size: 0.75rem;
@@ -366,7 +370,7 @@
     .status-dot-green {
       width: 7px;
       height: 7px;
-      border-radius: 999px;
+      border-radius: 6px;
       background-color: #10b981;
     }
 
@@ -395,7 +399,7 @@
       align-items: center;
       gap: 0.5rem;
       padding: 0.55rem 1.1rem;
-      border-radius: 999px;
+      border-radius: 10px;
       font-size: 0.85rem;
       font-weight: 600;
       border: 1px solid var(--border);
@@ -447,6 +451,16 @@
       }
       .workbench-grid {
         grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 700px) {
+      .batch-row {
+        grid-template-columns: 1fr 1fr !important;
+      }
+      .batch-row .batch-title,
+      .batch-row .batch-topic {
+        grid-column: span 2;
       }
     }
 
@@ -599,7 +613,7 @@
       font-family: var(--font-sans);
       font-size: 0.9rem;
       color: var(--ink);
-      background-color: var(--surface-card);
+      background-color: var(--field-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.65rem 0.9rem;
@@ -611,7 +625,7 @@
       outline: none;
       border-color: var(--primary);
       box-shadow: 0 0 0 3px rgba(0, 56, 130, 0.12);
-      background-color: #ffffff;
+      background-color: var(--field-bg);
     }
 
     .form-textarea {
@@ -635,7 +649,7 @@
       padding: 0.85rem 1rem;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background-color: var(--surface-card);
+      background-color: var(--field-bg);
       color: var(--ink);
       cursor: pointer;
       user-select: none;
@@ -644,7 +658,7 @@
 
     .doctype-option:hover {
       border-color: var(--primary);
-      background-color: #ffffff;
+      background-color: var(--field-bg);
     }
 
     .doctype-option.selected {
@@ -695,7 +709,7 @@
       font-size: 0.95rem;
       font-weight: 700;
       padding: 0.85rem 1.5rem;
-      border-radius: 999px;
+      border-radius: 10px;
       border: none;
       background-color: var(--primary);
       color: #ffffff;
@@ -740,7 +754,7 @@
     .tooltip-trigger {
       width: 1.15rem;
       height: 1.15rem;
-      border-radius: 999px;
+      border-radius: 6px;
       border: 1px solid var(--border-strong);
       background-color: var(--bg-subtle);
       color: var(--muted);
@@ -1169,6 +1183,76 @@
       white-space: pre-wrap;
     }
 
+    .utility-modal {
+      max-width: 820px;
+    }
+
+    .utility-modal .modal-body {
+      white-space: normal;
+      background: var(--bg);
+    }
+
+    .modal-intro {
+      color: var(--ink-secondary);
+      font-size: 0.9rem;
+      line-height: 1.55;
+      margin-bottom: 1rem;
+    }
+
+    .modal-gate-list {
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    .modal-gate-row,
+    .modal-setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 0.9rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .modal-gate-row strong,
+    .modal-setting-row strong {
+      color: var(--ink);
+      font-size: 0.88rem;
+    }
+
+    .modal-gate-row small,
+    .modal-setting-row span {
+      color: var(--ink-secondary);
+      font-size: 0.78rem;
+    }
+
+    .modal-status {
+      flex-shrink: 0;
+      padding: 0.25rem 0.55rem;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    .modal-settings-list {
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    .modal-settings-section {
+      color: var(--primary);
+      font-size: 0.92rem;
+      margin: 1rem 0 0.55rem;
+    }
+
+    .model-choice { padding: .8rem; background: var(--surface); border-radius: 8px; border: 1px solid var(--border); }
+    .model-choice label { display: block; margin-bottom: .3rem; font-weight: 700; }
+    .model-choice p { margin-top: .25rem; color: var(--ink-secondary); font-size: .85rem; }
+
     .hidden {
       display: none !important;
     }
@@ -1196,6 +1280,83 @@
       border-color: var(--primary);
     }
 
+    .help-panel {
+      background: var(--surface);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 1.5rem 1.75rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .help-intro {
+      width: 100%;
+      margin-bottom: 1.25rem;
+      padding: 1.2rem 1.35rem;
+      border-radius: 8px;
+      background: var(--primary);
+      border: 1px solid var(--primary-hover);
+    }
+
+    .help-intro h2 {
+      color: #ffffff;
+      font-size: 1.55rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .help-intro p,
+    .help-card p,
+    .help-card li {
+      color: var(--ink-secondary);
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .help-intro p {
+      color: #ffffff;
+      width: 100%;
+      max-width: none;
+    }
+
+    .help-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    .help-card {
+      background: var(--help-card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .help-card h3 {
+      color: var(--primary);
+      font-size: 1.05rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .help-card h4 {
+      color: var(--primary);
+      font-size: 0.9rem;
+      margin: 0.75rem 0 0.2rem;
+    }
+
+    .help-card ul {
+      margin: 0.35rem 0 0;
+      padding-left: 1.1rem;
+    }
+
+    .help-card strong {
+      color: var(--ink);
+    }
+
+    @media (max-width: 800px) {
+      .help-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     .result-banner {
       margin-top: 1rem;
       padding: 1rem;
@@ -1204,6 +1365,9 @@
       border: 1px solid #bfdbfe;
     }
   </style>
+  <link rel="stylesheet" href="/static/research-advisor.css">
+  <script defer src="/static/research-advisor.js"></script>
+  <script defer src="/static/model-settings.js"></script>
 </head>
 <body>
 
@@ -1279,7 +1443,7 @@
         <span>MCP Cloudflare: Conectado</span>
       </div>
       <div class="sidebar-chip" id="side-corpus-count">
-        Corpus RAG: 1 precedentes
+        Acervo: consultando…
       </div>
       <button type="button" class="sidebar-theme-btn" onclick="toggleTheme()" id="side-theme-btn">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -1309,8 +1473,12 @@
           <span>MCP Cloudflare: Conectado</span>
         </div>
         <div class="status-chip-clean mono" id="corpus-count-text">
-          Corpus RAG: 1 precedentes
+          Acervo: consultando…
         </div>
+        <button type="button" class="mode-pill-btn" onclick="switchTab('help')" aria-label="Abrir suporte e ajuda">
+          <span aria-hidden="true">?</span>
+          <span>Ajuda</span>
+        </button>
         <button type="button" class="mode-pill-btn" onclick="toggleTheme()" id="theme-toggle-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           <span id="topbar-theme-label">Modo Carbono Escuro</span>
@@ -1337,10 +1505,121 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
           <span>Histórico & Acervo Gerado</span>
         </button>
+        <a class="mode-pill-btn" href="/oficina">Oficina com meus documentos</a>
       </div>
 
+      <section id="tab-panel-help" class="help-panel hidden" aria-labelledby="help-heading">
+        <div class="help-intro">
+          <h2 id="help-heading">Suporte & Ajuda</h2>
+          <p>Esta página explica, em linguagem simples, o que cada parte do sistema faz. Volte aqui sempre que tiver dúvida sobre uma opção, um botão ou um resultado.</p>
+        </div>
+        <div class="help-grid">
+          <article class="help-card"><h3>Oficina com meus documentos</h3><p>Escolha os PDFs que podem ser usados. Compare as fontes e clique em uma referência para conferir a página. Aprove um plano, cole ou escreva uma seção e compare as versões antes de baixar o manuscrito.</p></article>
+          <article class="help-card">
+            <h3>Gerar Paper / Tese</h3>
+            <p>Cria um trabalho novo a partir de um título, um tema e uma orientação inicial.</p>
+            <h4>Como usar</h4>
+            <ul>
+              <li>Escolha <strong>Artigo Científico</strong> para um texto mais enxuto ou <strong>Projeto de Tese</strong> para uma estrutura completa.</li>
+              <li>Escolha o idioma, informe o título e explique o tema principal.</li>
+              <li>Use o recorte para indicar leis, tribunais, perguntas ou hipóteses.</li>
+              <li>Em <strong>Peça ajuda a IA</strong>, converse sobre sua ideia e ajuste a proposta antes de aplicar os três campos.</li>
+              <li>Marque o diagrama se quiser uma imagem mostrando o caminho da pesquisa.</li>
+              <li>Clique em <strong>Gerar</strong> e acompanhe o andamento no monitor.</li>
+            </ul>
+            <h4>O que acontece</h4>
+            <p>O sistema organiza a pergunta, pesquisa referências, escreve as partes, revisa o texto e prepara os arquivos.</p>
+          </article>
+
+          <article class="help-card">
+            <h3>Revisar & Elevar Paper</h3>
+            <p>Melhora um texto que você já possui, procurando pontos fracos e sugerindo uma versão mais clara.</p>
+            <h4>Como usar</h4>
+            <ul>
+              <li>Escolha artigo ou projeto de tese.</li>
+              <li>Envie PDF, DOCX, Markdown ou TXT, ou cole o texto.</li>
+              <li>Informe um novo título, se desejar.</li>
+              <li>Clique em <strong>Executar Auditoria de Banca & Elevação</strong>.</li>
+            </ul>
+            <p>O resultado inclui melhorias de organização, argumentação, citações e um dossiê da revisão.</p>
+          </article>
+
+          <article class="help-card">
+            <h3>Histórico & Acervo</h3>
+            <p>Guarda os trabalhos já executados e permite abrir ou baixar os arquivos.</p>
+            <ul>
+              <li><strong>Atualizar Acervo:</strong> procura trabalhos recentes.</li>
+              <li><strong>Ler na Tela:</strong> abre o texto sem baixar.</li>
+              <li><strong>PDF, DOCX e Markdown:</strong> baixa formatos diferentes.</li>
+              <li><strong>Traduzir:</strong> cria uma versão em português ou espanhol.</li>
+              <li><strong>Dossiê da Banca:</strong> mostra a análise da revisão.</li>
+            </ul>
+          </article>
+
+          <article class="help-card">
+            <h3>Geração em lote</h3>
+            <p>Prepara vários trabalhos de uma vez, acompanhando cada item separadamente.</p>
+            <ul>
+              <li>Use <strong>Adicionar item</strong> para incluir títulos e temas.</li>
+              <li>É possível acompanhar até dez itens.</li>
+              <li>Veja quantos terminaram, estão em andamento ou precisam de nova tentativa.</li>
+              <li><strong>Retomar</strong> continua apenas o item que apresentou problema.</li>
+            </ul>
+          </article>
+
+          <article class="help-card">
+            <h3>Monitor de Quality Gates</h3>
+            <p>Mostra as seis verificações pelas quais o trabalho passa antes de ficar pronto.</p>
+            <ul>
+              <li><strong>Problema:</strong> verifica se a pergunta está clara.</li>
+              <li><strong>Referências:</strong> confere a pesquisa e os precedentes.</li>
+              <li><strong>Método:</strong> verifica se o caminho da pesquisa faz sentido.</li>
+              <li><strong>Texto:</strong> avalia organização, clareza e formato.</li>
+              <li><strong>Citações:</strong> procura informações sem fonte confirmada.</li>
+              <li><strong>Homologação:</strong> faz a conferência final.</li>
+            </ul>
+            <p>Quando uma etapa precisa de ajuste, o sistema tenta melhorar o trabalho sem apagar o que já foi feito.</p>
+          </article>
+
+          <article class="help-card">
+            <h3>Configurações</h3>
+            <p>Informa quais serviços de pesquisa e modelos estão disponíveis.</p>
+            <ul>
+              <li>A conexão MCP permite consultar jurisprudência.</li>
+              <li>O acervo informa quantas referências estão disponíveis.</li>
+              <li>Em <strong>Modelos usados nas etapas</strong>, escolha quem vai orientar, pesquisar, escrever e revisar. Leia a descrição abaixo de cada escolha e clique em <strong>Salvar modelos</strong> para usar as opções nos próximos trabalhos.</li>
+              <li>As credenciais ficam no arquivo local e não aparecem nos textos.</li>
+            </ul>
+          </article>
+
+          <article class="help-card">
+            <h3>Opções do cabeçalho</h3>
+            <ul>
+              <li><strong>Ajuda:</strong> abre esta página.</li>
+              <li><strong>MCP conectado:</strong> mostra o estado da pesquisa jurisprudencial.</li>
+              <li><strong>Corpus RAG:</strong> informa quantas referências existem no acervo.</li>
+              <li><strong>Modo Carbono Escuro:</strong> troca entre tema escuro e claro.</li>
+              <li><strong>Gerar, Revisar e Histórico:</strong> atalhos para as áreas principais.</li>
+            </ul>
+          </article>
+
+          <article class="help-card">
+            <h3>Menu lateral e segurança</h3>
+            <ul>
+              <li><strong>Gerar Paper / Tese:</strong> começa um trabalho novo.</li>
+              <li><strong>Revisar & Elevar:</strong> trabalha em um manuscrito existente.</li>
+              <li><strong>Histórico & Acervo:</strong> consulta trabalhos anteriores.</li>
+              <li><strong>Monitor:</strong> leva ao andamento do trabalho.</li>
+              <li><strong>Suporte & Ajuda:</strong> abre este guia.</li>
+              <li>Não coloque senhas ou chaves de acesso no título, tema ou texto.</li>
+              <li>Confira as fontes originais antes de usar uma referência em uma publicação.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
       <!-- Grid Principal de 2 Colunas Niveladas -->
-      <div class="workbench-grid">
+      <div class="workbench-grid" id="main-workbench-grid">
 
         <!-- ====================================================================
              COLUNA ESQUERDA: CARD DE ENTRADA E FORMULÁRIO ACADÊMICO
@@ -1422,6 +1701,7 @@
               </div>
 
               <div class="form-group">
+                <div class="advisor-label-row">
                 <label class="form-label" for="gen-titulo">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="9"></line><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="11" y2="17"></line></svg>
@@ -1435,6 +1715,8 @@
                     </span>
                   </span>
                 </label>
+                <button class="btn-dl pdf-highlight" id="open-advisor" type="button" aria-haspopup="dialog" aria-controls="advisor">Peça ajuda a IA</button>
+                </div>
                 <input type="text" id="gen-titulo" class="form-input" required placeholder="Ex: O Princípio da Confiança Legítima no Overruling Tributário" value="O Princípio da Confiança Legítima no Overruling Tributário" />
               </div>
 
@@ -1471,10 +1753,54 @@
                   <span class="form-hint">Opcional</span>
                 </label>
                 <textarea id="gen-recorte" class="form-textarea" placeholder="Especifique tribunais-alvo (STF/STJ), dispositivos legais (ex: art. 927, § 3º do CPC) ou sua hipótese de partida..."></textarea>
-                <span class="form-hint">ⓘ O Agente Epistemológico (GPT-6 Astra) formulará a problematização e a hipótese falseável no Gate 1.</span>
+                <span class="form-hint">ⓘ Na primeira etapa, o modelo de supervisão ajudará a formular a pergunta e a hipótese da pesquisa.</span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="book-search-input">
+                  <span class="label-with-icon">
+                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                    <span>Livro para consultar neste artigo</span>
+                  </span>
+                  <span class="form-hint">Opcional</span>
+                </label>
+                <input type="hidden" id="gen-book-id" value="" />
+                <div style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
+                  <input type="text" id="book-search-input" class="form-input" style="flex:1; min-width:200px;" placeholder="Buscar por título ou autor no acervo..." oninput="searchBooksInline(this.value)" />
+                  <button type="button" class="btn-dl" id="btn-open-books-modal" onclick="openBooksModal(this)">Ver todos os livros indexados</button>
+                  <button type="button" class="btn-dl hidden" id="btn-clear-book" onclick="clearSelectedBook()">Remover seleção</button>
+                </div>
+                <div id="book-selected-badge" class="hidden" aria-live="polite" style="margin-top:.45rem; padding:.5rem .75rem; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); font-size:.8rem;"></div>
+                <div id="book-search-results" class="hidden" style="margin-top:.35rem; border:1px solid var(--border); border-radius:8px; max-height:180px; overflow:auto; background:var(--surface);"></div>
+                <span class="form-hint">ⓘ A pesquisa obrigatória na web e no acervo geral ocorre em todos os casos, com ou sem livro indicado.</span>
+              </div>
+
+              <div class="form-group" id="book-upload-panel" style="padding:.85rem; border:1px dashed var(--border); border-radius:10px;">
+                <div class="form-label" style="margin-bottom:.4rem;">
+                  <span class="label-with-icon">
+                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    <span>Adicionar livro em PDF</span>
+                  </span>
+                  <span class="form-hint">Cadastro reutilizável</span>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-bottom:.5rem;">
+                  <input type="file" id="book-pdf-file" accept=".pdf,application/pdf" class="form-input" aria-label="Arquivo PDF do livro" />
+                  <input type="text" id="book-pdf-edition" class="form-input" placeholder="Edição / Ano (ex: 4ª ed. 2024)" aria-label="Edição do livro" />
+                  <input type="text" id="book-pdf-title" class="form-input" placeholder="Título da obra (confirme ou ajuste)" aria-label="Título do livro" />
+                  <input type="text" id="book-pdf-author" class="form-input" placeholder="Autoria" aria-label="Autoria do livro" />
+                </div>
+                <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="btn-dl" id="btn-upload-book" onclick="uploadBookPdf()">Enviar PDF para o acervo</button>
+                  <button type="button" class="btn-dl hidden" id="btn-use-uploaded-book" onclick="useLastUploadedBook()">Usar neste artigo</button>
+                  <span id="book-upload-status" role="status" aria-live="polite" style="font-size:.78rem; color:var(--ink-secondary);"></span>
+                </div>
               </div>
 
               <!-- Controles de Configuração Integrados -->
+              <label style="display:flex; align-items:center; gap:.5rem; font-size:.78rem; color:var(--ink-secondary); margin-bottom:.5rem;">
+                <input type="checkbox" id="gen-figure">
+                Gerar diagrama metodológico auditável (SVG)
+              </label>
               <input type="hidden" id="gen-threshold" value="85.0" />
               <input type="checkbox" id="gen-pdf" checked style="display:none;" />
               <input type="checkbox" id="gen-docx" checked style="display:none;" />
@@ -1496,7 +1822,7 @@
                 </div>
                 <div class="hero-copy">
                   <h2 id="imp-heading-title">Revisar, Auditar e Elevar Paper Existente</h2>
-                  <p id="imp-heading-desc">Submete seu manuscrito à Banca Examinadora Sintética (DeepSeek), corrige citações via MCP e aprofunda o rigor dialético com Claude Fable 5.2.</p>
+                  <p id="imp-heading-desc">Os modelos de banca e redação revisam o manuscrito, conferem as citações com apoio da pesquisa e sugerem melhorias na argumentação.</p>
                 </div>
               </div>
             </div>
@@ -1562,6 +1888,31 @@
               </div>
               <button type="button" class="btn-dl" onclick="loadHistory()">Atualizar Acervo</button>
             </div>
+            <section id="batch-panel" style="background:var(--surface-card); border:1px solid var(--border); border-radius:10px; padding:1rem; margin-bottom:1rem;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem;">
+                <div>
+                  <h4 style="font-size:0.95rem; font-weight:800;">Geração em lote</h4>
+                  <p style="font-size:0.75rem; color:var(--muted); margin-top:0.2rem;">Prepare até 10 artigos ou projetos e acompanhe o progresso agregado.</p>
+                </div>
+                <span id="batch-status" style="font-family:var(--font-mono); font-size:0.68rem; color:var(--muted);">Pronto</span>
+              </div>
+              <form id="batch-form" onsubmit="handleBatchSubmit(event)" style="margin-top:0.8rem;">
+                <div id="batch-items" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.7rem;">
+                  <button type="button" class="btn-dl" onclick="addBatchItem()">Adicionar item</button>
+                  <button type="submit" class="btn-dl pdf-highlight" id="btn-submit-batch">Iniciar lote</button>
+                </div>
+              </form>
+              <div id="batch-progress" class="hidden" style="margin-top:0.8rem;">
+                <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--ink-secondary); margin-bottom:0.35rem;">
+                  <span id="batch-progress-label">Aguardando...</span><strong id="batch-progress-value">0%</strong>
+                </div>
+                <div style="height:8px; background:var(--bg-subtle); border-radius:999px; overflow:hidden;">
+                  <div id="batch-progress-bar" style="height:100%; width:0%; background:var(--primary); transition:width .25s ease;"></div>
+                </div>
+                <div id="batch-job-list" style="display:flex; flex-direction:column; gap:0.3rem; margin-top:0.65rem;"></div>
+              </div>
+            </section>
             <div id="history-container" style="display:flex; flex-direction:column; gap:0.75rem;">
               <div style="padding: 1.5rem; color: var(--muted);">Carregando acervo acadêmico...</div>
             </div>
@@ -1586,7 +1937,7 @@
             </div>
             <div class="monitor-status-pill">
               <span class="dot"></span>
-              <span>Em espera</span>
+              <span id="monitor-job-status">Em espera</span>
             </div>
           </div>
 
@@ -1633,6 +1984,7 @@
             <h3 id="res-box-title" style="font-size:0.95rem; font-weight:800; color:var(--ink);">Homologação Concluída</h3>
             <p id="res-box-summary" style="font-size:0.75rem; color:var(--ink-secondary); margin-top:0.25rem;"></p>
             <div class="download-actions" id="res-download-links" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.75rem;"></div>
+            <div id="res-sources-summary" class="hidden" style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border); font-size:0.78rem; color:var(--ink-secondary);"></div>
           </div>
         </aside>
 
@@ -1657,6 +2009,94 @@
   </div>
 </div>
 
+<!-- Modal Catálogo de Livros Indexados -->
+<div class="modal-backdrop" id="books-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="books-modal-title" onclick="if(event.target === this) closeBooksModal()">
+  <div class="modal-reader" style="max-width:760px;">
+    <div class="modal-header">
+      <h3 id="books-modal-title">Livros Indexados no Acervo</h3>
+      <button type="button" class="btn-dl" id="books-modal-close" onclick="closeBooksModal()">Fechar</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex; gap:.5rem; margin-bottom:.75rem;">
+        <input type="text" id="books-modal-search" class="form-input" placeholder="Filtrar opcionalmente por título ou autor..." oninput="loadBooksModalPage(1)" aria-label="Filtrar livros indexados" />
+      </div>
+      <div id="books-modal-status" role="status" aria-live="polite" style="font-size:.8rem; color:var(--ink-secondary); margin-bottom:.5rem;"></div>
+      <div id="books-modal-list" style="display:flex; flex-direction:column; gap:.5rem;"></div>
+      <div id="books-modal-pagination" style="display:flex; justify-content:space-between; align-items:center; margin-top:.85rem;">
+        <button type="button" class="btn-dl" id="books-prev-page" onclick="changeBooksModalPage(-1)">Anterior</button>
+        <span id="books-page-info" style="font-size:.8rem; color:var(--ink-secondary);"></span>
+        <button type="button" class="btn-dl" id="books-next-page" onclick="changeBooksModalPage(1)">Próxima</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="advisor" aria-labelledby="advisor-title">
+  <div class="modal-header">
+    <h2 id="advisor-title">Orientação de pesquisa</h2>
+    <form method="dialog"><button class="btn-dl" autofocus>Fechar</button></form>
+  </div>
+  <div class="advisor-scroll">
+    <p>Vamos transformar sua ideia em uma pergunta que você consiga investigar.</p>
+    <dl>
+      <dt>Título provisório</dt><dd>Dê um nome ao trabalho. Indique o que será estudado e em qual contexto. Você pode mudar o título conforme a pesquisa avança.</dd>
+      <dt>Tema central</dt><dd>Parta do assunto que desperta sua curiosidade. O que exatamente você quer descobrir sobre ele? Escreva essa dúvida como uma pergunta.</dd>
+      <dt>Recorte epistemológico</dt><dd>Escolha por qual ponto de vista vai olhar o problema, quais fontes podem responder à pergunta e o que fica de fora. Por exemplo, estudar como juízes justificam decisões exige ler decisões. Estudar como as pessoas vivem seus efeitos pede outras fontes.</dd>
+    </dl>
+    <p><strong>Que assunto você gostaria de investigar?</strong> Pode começar contando uma situação que chamou sua atenção.</p>
+    <div id="advisor-log" role="log" aria-label="Conversa com o orientador"></div>
+    <section id="advisor-preview" hidden aria-labelledby="proposal-title">
+      <h3 id="proposal-title">Proposta para o seu trabalho</h3>
+      <dl><dt>Título provisório</dt><dd id="proposal-titulo"></dd>
+      <dt>Tema central</dt><dd id="proposal-tema"></dd>
+      <dt>Recorte epistemológico</dt><dd id="proposal-recorte"></dd></dl>
+      <p>Você pode pedir ajustes na conversa ou substituir os três campos do formulário por esta versão.</p>
+      <button type="button" class="btn-dl pdf-highlight" id="advisor-apply">Aplicar os três campos</button>
+    </section>
+  </div>
+  <form id="advisor-form">
+    <label for="advisor-input">Sua mensagem</label>
+    <textarea id="advisor-input" class="form-input" rows="2" maxlength="3000" required></textarea>
+    <div class="advisor-actions"><span role="status" id="advisor-status"></span>
+      <button type="button" class="btn-dl" id="advisor-reset">Nova conversa</button>
+      <button class="btn-dl pdf-highlight" id="advisor-send">Enviar</button></div>
+  </form>
+</dialog>
+
+<div class="modal-backdrop" id="quality-modal" role="dialog" aria-modal="true" aria-labelledby="quality-modal-title" onclick="if(event.target === this) closeQualityModal()">
+  <div class="modal-reader utility-modal">
+    <div class="modal-header">
+      <h3 id="quality-modal-title">Monitor de Quality Gates</h3>
+      <button type="button" class="btn-dl" onclick="closeQualityModal()">Fechar</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-intro">Acompanhe aqui as seis conferências que o trabalho precisa concluir. O sistema mantém esta tela atualizada enquanto a geração ou a revisão estiver em andamento.</p>
+      <div id="quality-modal-gates" class="modal-gate-list"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" onclick="if(event.target === this) closeSettingsModal()">
+  <div class="modal-reader utility-modal">
+    <div class="modal-header">
+      <h3 id="settings-modal-title">Configurações do sistema</h3>
+      <button type="button" class="btn-dl" onclick="closeSettingsModal()">Fechar</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-intro">Veja quais serviços estão disponíveis e quais regras são usadas para preparar e revisar os trabalhos. Chaves de acesso nunca são mostradas aqui.</p>
+      <h4 class="modal-settings-section">Conexões e acervo</h4>
+      <div id="settings-connections" class="modal-settings-list">
+        <div class="modal-setting-row"><strong>Carregando...</strong><span>aguarde</span></div>
+      </div>
+      <h4 class="modal-settings-section">Modelos usados nas etapas</h4>
+      <div id="settings-models" class="modal-settings-list"></div>
+      <div class="modal-setting-row"><span role="status" id="models-feedback"></span>
+        <button type="button" class="btn-dl pdf-highlight" id="save-models" disabled>Salvar modelos</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
   const DEFAULT_GATES = [
     { gate: "GATE_1_EPISTEMICO", numero: 1, titulo: "Epistemologia & Problematização", modelo: "openai/gpt-6-astra", status: "PENDING", score: null, icon: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>' },
@@ -1668,6 +2108,9 @@
   ];
 
   let activePollTimer = null;
+  let activeBatchPollTimer = null;
+  let batchItemCount = 0;
+  let currentGates = DEFAULT_GATES;
 
   function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -1677,6 +2120,151 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function addBatchItem(defaults = {}) {
+    if (batchItemCount >= 10) return;
+    batchItemCount += 1;
+    const container = document.getElementById("batch-items");
+    const row = document.createElement("div");
+    row.dataset.batchItem = "true";
+    row.className = "batch-row";
+    row.style.cssText = "display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 150px 72px 150px 34px; gap:.45rem; align-items:center;";
+    row.innerHTML = `
+      <input class="form-input batch-title" required minlength="5" placeholder="Título" value="${escapeHtml(defaults.titulo || "")}">
+      <input class="form-input batch-topic" required minlength="5" placeholder="Tema central" value="${escapeHtml(defaults.tema || "")}">
+      <select class="form-input batch-type" aria-label="Tipo documental"><option value="ARTIGO_CIENTIFICO" ${defaults.tipo_documento !== "PROJETO_TESE" ? "selected" : ""}>Artigo</option><option value="PROJETO_TESE" ${defaults.tipo_documento === "PROJETO_TESE" ? "selected" : ""}>Projeto de tese</option></select>
+      <select class="form-input batch-language" aria-label="Idioma"><option value="pt" ${defaults.idioma === "pt" || !defaults.idioma ? "selected" : ""}>PT</option><option value="es" ${defaults.idioma === "es" ? "selected" : ""}>ES</option></select>
+      <input class="form-input batch-book-id" aria-label="ID do livro (opcional)" placeholder="ID livro (opcional)" value="${escapeHtml(defaults.book_id || "")}">
+      <button type="button" class="btn-dl" aria-label="Remover item" onclick="removeBatchItem(this)">×</button>
+    `;
+    container.appendChild(row);
+  }
+
+  function removeBatchItem(button) {
+    const row = button.closest("[data-batch-item]");
+    if (row) {
+      row.remove();
+      batchItemCount = Math.max(0, batchItemCount - 1);
+    }
+    if (!document.querySelector("[data-batch-item]")) addBatchItem();
+  }
+
+  function collectBatchItems() {
+    return Array.from(document.querySelectorAll("[data-batch-item]")).map((row) => ({
+      titulo: row.querySelector(".batch-title").value.trim(),
+      tema: row.querySelector(".batch-topic").value.trim(),
+      tipo_documento: row.querySelector(".batch-type").value,
+      idioma: row.querySelector(".batch-language").value,
+      book_id: (row.querySelector(".batch-book-id")?.value || "").trim() || null,
+      gerar_pdf: true,
+      gerar_docx: true,
+    }));
+  }
+
+  async function handleBatchSubmit(event) {
+    event.preventDefault();
+    const button = document.getElementById("btn-submit-batch");
+    const items = collectBatchItems();
+    if (!items.length || items.some((item) => item.titulo.length < 5 || item.tema.length < 5)) {
+      alert("Preencha título e tema com pelo menos 5 caracteres em todos os itens.");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/generate/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.detail || "Falha ao iniciar lote.");
+      }
+      const data = await response.json();
+      startBatchPolling(data.batch_id);
+    } catch (error) {
+      alert("Erro ao iniciar lote: " + error.message);
+      button.disabled = false;
+    }
+  }
+
+  function renderBatchSummary(batch) {
+    const progress = document.getElementById("batch-progress");
+    const status = document.getElementById("batch-status");
+    const label = document.getElementById("batch-progress-label");
+    const value = document.getElementById("batch-progress-value");
+    const bar = document.getElementById("batch-progress-bar");
+    const list = document.getElementById("batch-job-list");
+    const percent = Number(batch.progress_percent || 0);
+    progress.classList.remove("hidden");
+    status.textContent = batch.status === "COMPLETED" ? "Concluído" : batch.status === "FAILED" ? "Falhou" : "Em execução";
+    label.textContent = `${batch.completed} concluídos · ${batch.failed} falhos · ${batch.running} em execução`;
+    value.textContent = `${percent.toFixed(1)}%`;
+    bar.style.width = `${percent}%`;
+    list.innerHTML = (batch.jobs || []).map((job) => {
+      const color = job.status === "COMPLETED" ? "var(--status-done)" : job.status === "FAILED" ? "var(--status-err)" : "var(--status-run)";
+      const action = job.status === "FAILED"
+        ? `<button type="button" class="btn-dl" style="color:var(--status-err);" onclick="resumeBatchJob('${escapeHtml(job.job_id)}')">Retomar</button>`
+        : `<button type="button" class="btn-dl" style="color:${color};" onclick="viewBatchJob('${escapeHtml(job.job_id)}')">${escapeHtml(job.status)}</button>`;
+      return `<div style="display:flex; justify-content:space-between; gap:.5rem; font-size:.7rem; padding:.35rem .5rem; border:1px solid var(--border); border-radius:6px;">
+        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(job.titulo || job.job_id)}</span>
+        ${action}
+      </div>`;
+    }).join("");
+  }
+
+  function startBatchPolling(batchId) {
+    if (activeBatchPollTimer) clearInterval(activeBatchPollTimer);
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/batches/${encodeURIComponent(batchId)}`);
+        if (!response.ok) return;
+        const batch = await response.json();
+        renderBatchSummary(batch);
+        if (batch.status === "COMPLETED" || batch.status === "FAILED") {
+          clearInterval(activeBatchPollTimer);
+          document.getElementById("btn-submit-batch").disabled = false;
+          loadHistory();
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    poll();
+    activeBatchPollTimer = setInterval(poll, 2000);
+  }
+
+  async function viewBatchJob(jobId) {
+    try {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+      if (!response.ok) throw new Error("Job não encontrado.");
+      const job = await response.json();
+      switchTab("history");
+      if (job.result) showJobResult(job);
+      document.getElementById("active-job-subtitle").textContent = `Job do lote: ${jobId} · ${job.status}`;
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  async function resumeBatchJob(jobId) {
+    try {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/resume`, { method: "POST" });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.detail || "Não foi possível retomar o job.");
+      }
+      const job = await response.json();
+      document.getElementById("batch-status").textContent = `Retomando ${jobId}`;
+      const batchResponse = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+      if (batchResponse.ok) {
+        const batchJob = await batchResponse.json();
+        if (batchJob.batch_id) startBatchPolling(batchJob.batch_id);
+      }
+    } catch (error) {
+      alert("Erro ao retomar item: " + error.message);
+    }
   }
 
   function toggleTheme() {
@@ -1695,7 +2283,7 @@
   }
 
   function switchTab(tab) {
-    ["new", "improve", "history"].forEach((t) => {
+    ["new", "improve", "history", "help"].forEach((t) => {
       const topBtn = document.getElementById(`tab-btn-${t}`);
       const sideBtn = document.getElementById(`side-btn-${t}`);
       const panel = document.getElementById(`tab-panel-${t}`);
@@ -1703,6 +2291,9 @@
       if (sideBtn) sideBtn.classList.toggle("active", t === tab);
       if (panel) panel.classList.toggle("hidden", t !== tab);
     });
+
+    const workbench = document.getElementById("main-workbench-grid");
+    if (workbench) workbench.classList.toggle("hidden", tab === "help");
 
     if (tab === "history") {
       loadHistory();
@@ -1712,6 +2303,71 @@
   function scrollToMonitor() {
     const el = document.getElementById("monitor-rail-card");
     if (el) el.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function setupSupportButton() {
+    const supportButton = Array.from(document.querySelectorAll(".sidebar-link"))
+      .find((button) => button.textContent.includes("Suporte"));
+    if (supportButton) {
+      supportButton.id = "side-btn-help";
+      supportButton.onclick = () => switchTab("help");
+    }
+
+    const utilityButtons = Array.from(document.querySelectorAll(".sidebar-link"));
+    const monitorButton = utilityButtons.find((button) => button.textContent.includes("Monitor de Quality"));
+    if (monitorButton) {
+      monitorButton.id = "side-btn-monitor";
+      monitorButton.onclick = openQualityModal;
+    }
+
+    const settingsButton = utilityButtons.find((button) => button.textContent.includes("Configurações"));
+    if (settingsButton) {
+      settingsButton.id = "side-btn-settings";
+      settingsButton.onclick = openSettingsModal;
+    }
+  }
+
+  function openQualityModal() {
+    const list = document.getElementById("quality-modal-gates");
+    if (list) {
+      const statusLabels = { PENDING: "Aguardando", RUNNING: "Em execução", DONE: "Aprovado", FAILED: "Ajustes" };
+      list.innerHTML = currentGates.map((gate) => `
+        <div class="modal-gate-row">
+          <div>
+            <strong>G${escapeHtml(gate.numero)} · ${escapeHtml(gate.titulo)}</strong><br>
+            <small>${escapeHtml(gate.modelo || "Etapa de conferência")}</small>
+          </div>
+          <span class="modal-status">${escapeHtml(statusLabels[gate.status] || gate.status)}</span>
+        </div>
+      `).join("");
+    }
+    document.getElementById("quality-modal")?.classList.add("open");
+  }
+
+  function closeQualityModal() {
+    document.getElementById("quality-modal")?.classList.remove("open");
+  }
+
+  async function openSettingsModal() {
+    document.getElementById("settings-modal")?.classList.add("open");
+    const connections = document.getElementById("settings-connections");
+    loadModelSettings();
+    try {
+      const response = await fetch("/api/config");
+      if (!response.ok) throw new Error("Não foi possível carregar as configurações.");
+      const data = await response.json();
+      connections.innerHTML = `
+        <div class="modal-setting-row"><strong>Servidor de pesquisa</strong><span>${escapeHtml(data.mcp_url || "Não configurado")}</span></div>
+        ${(data.qdrant_collections || []).map(c => `<div class="modal-setting-row"><strong>${escapeHtml(c.type)} · ${escapeHtml(c.name)}</strong><span>${Number.isInteger(c.points) ? c.points.toLocaleString("pt-BR") + " registros" : "Contagem indisponível"}</span></div>`).join("")}
+        <div class="modal-setting-row"><strong>Nota mínima de aprovação</strong><span>${escapeHtml(data.approval_threshold ?? 85)} pontos</span></div>
+      `;
+    } catch (error) {
+      connections.innerHTML = `<div class="modal-setting-row"><strong>Configuração indisponível</strong><span>${escapeHtml(error.message)}</span></div>`;
+    }
+  }
+
+  function closeSettingsModal() {
+    document.getElementById("settings-modal")?.classList.remove("open");
   }
 
   function updateGenerateDocType(val) {
@@ -1736,6 +2392,7 @@
   }
 
   function renderGates(gatesList) {
+    currentGates = gatesList || DEFAULT_GATES;
     const container = document.getElementById("gates-stepper");
     const statusLabels = {
       PENDING: "AGUARDANDO",
@@ -1817,7 +2474,16 @@
       const res = await fetch("/api/config");
       if (!res.ok) return;
       const data = await res.json();
-      const txt = `Corpus RAG: ${data.corpus_count} precedentes`;
+      const collections = data.qdrant_collections || [];
+      const complete = collections.length && collections.every(c => Number.isInteger(c.points));
+      const txt = complete ? "Acervo: " + collections.reduce((n,c) => n+c.points, 0).toLocaleString("pt-BR") + " registros" : "Acervo: contagem indisponível";
+      if (Array.isArray(data.gates)) {
+        for (const gate of DEFAULT_GATES) {
+          const actual = data.gates.find(item => item.numero === gate.numero);
+          if (actual) gate.modelo = actual.modelo;
+        }
+        if (currentGates === DEFAULT_GATES) renderGates(DEFAULT_GATES);
+      }
       document.getElementById("corpus-count-text").textContent = txt;
       const sideTxt = document.getElementById("side-corpus-count");
       if (sideTxt) sideTxt.textContent = txt;
@@ -1842,6 +2508,8 @@
       threshold: parseFloat(document.getElementById("gen-threshold").value || "85.0"),
       gerar_pdf: true,
       gerar_docx: true,
+      gerar_figura_metodologica: document.getElementById("gen-figure")?.checked || false,
+      book_id: (document.getElementById("gen-book-id")?.value || "").trim() || null,
     };
 
     try {
@@ -1911,9 +2579,12 @@
         const res = await fetch(`/api/jobs/${jobId}`);
         if (!res.ok) return;
         const job = await res.json();
+        document.getElementById("monitor-job-status").textContent =
+          job.status === "COMPLETED" ? "Concluído" : job.status === "FAILED" ? "Falhou" : "Em execução";
 
-        if (job.gates && job.gates.length > 0) {
-          renderGates(job.gates);
+        if (job.gates) {
+          const gates = Array.isArray(job.gates) ? job.gates : Object.values(job.gates);
+          if (gates.length > 0) renderGates(gates);
         }
 
         if (job.logs && job.logs.length > 0) {
@@ -1974,6 +2645,9 @@
     if (files.pdf) {
       buttonsHtml += `<a class="btn-dl pdf-highlight" href="/api/download/${encodeURIComponent(files.pdf)}" download>Baixar PDF (ABNT)</a>`;
     }
+    if (files.figura_metodologia) {
+      buttonsHtml += `<a class="btn-dl" href="/api/download/${encodeURIComponent(files.figura_metodologia)}" download>Baixar Diagrama SVG</a>`;
+    }
     if (files.docx) {
       buttonsHtml += `<a class="btn-dl" href="/api/download/${encodeURIComponent(files.docx)}" download>Baixar DOCX (Word)</a>`;
     }
@@ -1990,6 +2664,38 @@
     }
 
     linksEl.innerHTML = buttonsHtml;
+    const sourcesEl = document.getElementById("res-sources-summary");
+    if (sourcesEl) {
+      const pc = r.prestacao_contas_fontes;
+      if (pc) {
+        let html = "";
+        if (pc.livro_indicado) {
+          const liv = pc.livro_indicado;
+          html += `<div><strong>Obra indicada:</strong> ${escapeHtml(liv.titulo || liv.book_id)} (${escapeHtml(liv.autor || "")}) · Status: ${escapeHtml(liv.status_consulta || "")}</div>`;
+          if (liv.motivo) html += `<div style="margin-top:.2rem;">${escapeHtml(liv.motivo)}</div>`;
+          if (liv.passagens && liv.passagens.length) {
+            html += `<ul style="margin:.35rem 0 .5rem 1.1rem;">` + liv.passagens.map((p) => {
+              const loc = p.pagina ? `p. ${p.pagina}` : (p.pagina_impressa ? `p. impr. ${p.pagina_impressa}` : `trecho ${p.chunk_index}`);
+              const sec = p.secao ? ` · Seção: ${escapeHtml(p.secao)}` : "";
+              return `<li><code>${escapeHtml(p.evidence_id)}</code> (${escapeHtml(loc)}${sec}): ${escapeHtml(p.resumo || "")}</li>`;
+            }).join("") + `</ul>`;
+          }
+        }
+        if (pc.web_pesquisa_pendencia) {
+          html += `<div style="color:#b45309; margin-top:.3rem;"><strong>Pendência web:</strong> ${escapeHtml(pc.web_pesquisa_pendencia)}</div>`;
+        }
+        if (pc.fontes_web && pc.fontes_web.length) {
+          html += `<div style="margin-top:.35rem;"><strong>Fontes web consultadas (${pc.fontes_web.length}):</strong></div><ul style="margin:.25rem 0 0 1.1rem;">` +
+            pc.fontes_web.slice(0, 6).map((w) => `<li>${escapeHtml(w.autores || "")} (${escapeHtml(w.ano || "s.d.")}) — ${escapeHtml(w.titulo || "")} [${escapeHtml(w.repositorio || "")}]</li>`).join("") +
+            `</ul>`;
+        }
+        sourcesEl.innerHTML = html;
+        sourcesEl.classList.toggle("hidden", !html);
+      } else {
+        sourcesEl.innerHTML = "";
+        sourcesEl.classList.add("hidden");
+      }
+    }
     box.classList.remove("hidden");
   }
 
@@ -2079,11 +2785,193 @@
     document.getElementById("reader-modal").classList.remove("open");
   }
 
+  let _lastUploadedBook = null;
+  let _booksModalPage = 1;
+  let _booksModalTotalPages = 1;
+  let _booksModalOpener = null;
+  let _bookSearchTimer = null;
+
+  function selectBook(book) {
+    if (!book || !book.book_id) return;
+    document.getElementById("gen-book-id").value = book.book_id;
+    const badge = document.getElementById("book-selected-badge");
+    const ed = book.edition ? ` · ${escapeHtml(book.edition)}` : "";
+    badge.innerHTML = `<strong>Selecionado:</strong> ${escapeHtml(book.title)} — ${escapeHtml(book.author || "")}${ed} <span style="opacity:.7;">(ID: <code>${escapeHtml(book.book_id)}</code>)</span>`;
+    badge.classList.remove("hidden");
+    document.getElementById("btn-clear-book").classList.remove("hidden");
+    document.getElementById("book-search-results").classList.add("hidden");
+  }
+
+  function clearSelectedBook() {
+    document.getElementById("gen-book-id").value = "";
+    const badge = document.getElementById("book-selected-badge");
+    badge.innerHTML = "";
+    badge.classList.add("hidden");
+    document.getElementById("btn-clear-book").classList.add("hidden");
+  }
+
+  function searchBooksInline(q) {
+    clearTimeout(_bookSearchTimer);
+    const box = document.getElementById("book-search-results");
+    if (!q || q.trim().length < 2) {
+      box.classList.add("hidden");
+      return;
+    }
+    _bookSearchTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/books?q=${encodeURIComponent(q.trim())}&page=1&page_size=6`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.items || !data.items.length) {
+          box.innerHTML = `<div style="padding:.5rem .7rem; font-size:.78rem; color:var(--ink-secondary);">Nenhuma obra encontrada para "${escapeHtml(q.trim())}".</div>`;
+        } else {
+          box.innerHTML = data.items.map((b) => {
+            const payload = escapeHtml(JSON.stringify(b));
+            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.45rem .7rem; border-bottom:1px solid var(--border); font-size:.78rem;">
+              <div><strong>${escapeHtml(b.title)}</strong><div style="color:var(--ink-secondary);">${escapeHtml(b.author || "")}${b.edition ? " · " + escapeHtml(b.edition) : ""}</div></div>
+              <button type="button" class="btn-dl" data-book="${payload}" onclick="selectBook(JSON.parse(this.dataset.book))">Usar</button>
+            </div>`;
+          }).join("");
+        }
+        box.classList.remove("hidden");
+      } catch (_) {}
+    }, 220);
+  }
+
+  async function uploadBookPdf() {
+    const fileInput = document.getElementById("book-pdf-file");
+    const statusEl = document.getElementById("book-upload-status");
+    const useBtn = document.getElementById("btn-use-uploaded-book");
+    const btn = document.getElementById("btn-upload-book");
+    const file = fileInput?.files?.[0];
+    if (!file) {
+      statusEl.textContent = "Selecione um arquivo PDF antes de enviar.";
+      return;
+    }
+    useBtn.classList.add("hidden");
+    btn.disabled = true;
+    statusEl.textContent = "Enviando e validando PDF...";
+    const fd = new FormData();
+    fd.append("arquivo", file);
+    fd.append("titulo", (document.getElementById("book-pdf-title").value || "").trim());
+    fd.append("autor", (document.getElementById("book-pdf-author").value || "").trim());
+    fd.append("edicao", (document.getElementById("book-pdf-edition").value || "").trim());
+    try {
+      const res = await fetch("/api/books/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        const d = data.detail;
+        const msg = typeof d === "object" ? `${d.message}${d.action ? " " + d.action : ""}` : (d || "Falha no envio.");
+        statusEl.textContent = "Erro: " + msg;
+        btn.disabled = false;
+        return;
+      }
+      _lastUploadedBook = { book_id: data.book_id, title: data.title, author: data.author, edition: data.edition || "" };
+      if (data.status === "AVAILABLE") {
+        statusEl.textContent = `Disponível no acervo (${data.title}).`;
+        useBtn.classList.remove("hidden");
+        btn.disabled = false;
+      } else {
+        statusEl.textContent = "Processando e indexando trechos...";
+        pollBookUploadStatus(data.book_id);
+      }
+    } catch (err) {
+      statusEl.textContent = "Erro de rede ao enviar PDF: " + err.message;
+      btn.disabled = false;
+    }
+  }
+
+  async function pollBookUploadStatus(bookId) {
+    const statusEl = document.getElementById("book-upload-status");
+    const useBtn = document.getElementById("btn-use-uploaded-book");
+    const btn = document.getElementById("btn-upload-book");
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/status`);
+        if (!res.ok) return;
+        const st = await res.json();
+        if (st.status === "AVAILABLE") {
+          clearInterval(timer);
+          _lastUploadedBook = { book_id: st.book_id, title: st.title, author: st.author, edition: st.edition || "" };
+          statusEl.textContent = `Obra pronta e verificada (${st.chunks_indexed || ""} trechos).`;
+          useBtn.classList.remove("hidden");
+          btn.disabled = false;
+        } else if (st.status === "FAILED") {
+          clearInterval(timer);
+          statusEl.textContent = `Falha na indexação: ${st.error || "erro desconhecido"} ${st.action_hint || ""}`;
+          btn.disabled = false;
+        } else {
+          statusEl.textContent = `Andamento: ${st.status}...`;
+        }
+      } catch (_) {}
+    }, 1500);
+  }
+
+  function useLastUploadedBook() {
+    if (_lastUploadedBook) selectBook(_lastUploadedBook);
+  }
+
+  async function openBooksModal(triggerEl) {
+    _booksModalOpener = triggerEl || document.activeElement;
+    document.getElementById("books-modal-search").value = "";
+    document.getElementById("books-catalog-modal").classList.add("open");
+    await loadBooksModalPage(1);
+    document.getElementById("books-modal-close")?.focus();
+  }
+
+  function closeBooksModal() {
+    document.getElementById("books-catalog-modal").classList.remove("open");
+    if (_booksModalOpener && typeof _booksModalOpener.focus === "function") {
+      _booksModalOpener.focus();
+    }
+  }
+
+  async function loadBooksModalPage(page) {
+    _booksModalPage = page;
+    const q = (document.getElementById("books-modal-search")?.value || "").trim();
+    const listEl = document.getElementById("books-modal-list");
+    const statusEl = document.getElementById("books-modal-status");
+    const infoEl = document.getElementById("books-page-info");
+    statusEl.textContent = "Carregando catálogo...";
+    listEl.innerHTML = "";
+    try {
+      const res = await fetch(`/api/books?q=${encodeURIComponent(q)}&page=${page}&page_size=10`);
+      if (!res.ok) throw new Error("Não foi possível consultar o catálogo.");
+      const data = await res.json();
+      _booksModalTotalPages = data.total_pages || 1;
+      statusEl.textContent = data.total ? `${data.total} obra(s) indexada(s).` : "Nenhuma obra encontrada no acervo.";
+      infoEl.textContent = `Página ${data.page} de ${_booksModalTotalPages}`;
+      document.getElementById("books-prev-page").disabled = data.page <= 1;
+      document.getElementById("books-next-page").disabled = data.page >= _booksModalTotalPages;
+      listEl.innerHTML = (data.items || []).map((b) => {
+        const payload = escapeHtml(JSON.stringify(b));
+        return `<div style="display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.6rem .75rem; border:1px solid var(--border); border-radius:8px;">
+          <div>
+            <strong>${escapeHtml(b.title)}</strong>
+            <div style="font-size:.78rem; color:var(--ink-secondary);">${escapeHtml(b.author || "Autor não informado")}${b.edition ? " · " + escapeHtml(b.edition) : ""} · ID: <code>${escapeHtml(b.book_id)}</code></div>
+          </div>
+          <button type="button" class="btn-dl" data-book="${payload}" onclick="selectBook(JSON.parse(this.dataset.book)); closeBooksModal();">Usar neste artigo</button>
+        </div>`;
+      }).join("");
+    } catch (err) {
+      statusEl.innerHTML = `Erro ao carregar catálogo: ${escapeHtml(err.message)} <button type="button" class="btn-dl" onclick="loadBooksModalPage(${page})">Tentar novamente</button>`;
+    }
+  }
+
+  function changeBooksModalPage(delta) {
+    const next = Math.max(1, Math.min(_booksModalTotalPages, _booksModalPage + delta));
+    if (next !== _booksModalPage) loadBooksModalPage(next);
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       const modal = document.getElementById("reader-modal");
       if (modal && modal.classList.contains("open")) {
         closeReader();
+      }
+      const booksModal = document.getElementById("books-catalog-modal");
+      if (booksModal && booksModal.classList.contains("open")) {
+        closeBooksModal();
       }
     }
   });
@@ -2103,6 +2991,9 @@
   })();
 
   renderGates(DEFAULT_GATES);
+  setupSupportButton();
+  addBatchItem();
+  addBatchItem();
   loadSystemConfig();
 </script>
 </body>

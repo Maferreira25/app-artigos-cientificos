@@ -76,7 +76,9 @@ class AcademicWebResearcher:
                             autores=autores_str,
                             ano=ano,
                             periodico_ou_repositorio=periodico,
-                            doi_ou_url=doi or f"https://openalex.org/{item.get('id')}",
+                            doi_ou_url=doi or item.get("id"),
+                            verificada=bool(re.fullmatch(r"https://openalex\.org/W\d+", item.get("id") or "", re.I)),
+                            trecho_evidencia=abstract[:800] if abstract else None,
                             resumo_doutrinario=abstract[:800] if abstract else None,
                             fonte_pesquisa="openalex"
                         ))
@@ -131,7 +133,8 @@ class AcademicWebResearcher:
                             autores=autores_str,
                             ano=ano,
                             periodico_ou_repositorio=periodico,
-                            doi_ou_url=url_doc,
+                            doi_ou_url=f"https://doi.org/{doi}" if doi else url_doc,
+                            verificada=bool(re.fullmatch(r"10\.\d{4,9}/\S+", doi, re.I)),
                             resumo_doutrinario=None,
                             fonte_pesquisa="crossref"
                         ))

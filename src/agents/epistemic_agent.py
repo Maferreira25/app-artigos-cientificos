@@ -1,10 +1,16 @@
 import logging
 import re
 from typing import Optional
-from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum
+from src.schemas import (
+    DocumentoAcademicoState,
+    TipoDocumentoEnum,
+    OutlineSectionSchema,
+    OutlineSubsectionSchema,
+    ResearchOutlineSchema,
+)
 from src.mcp_client import JurisprudenciaMcpClient
 from src.llm import LlmClient
-from src.config import config
+from src.config import model_for
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +60,7 @@ class EpistemicAgent:
         try:
             overruling_info = await self.mcp_client.mapear_overruling(tema)
         except Exception:
-            overruling_info = "Análise doutrinária de mutação hermenêutica sem registro de overruling formal indexado."
+            overruling_info = "Consulta indisponível. A existência de mudança de entendimento permanece pendente de conferência."
 
         recorte_bloco = f"\nRecorte temático específico: {recorte_tematico.strip()}\n" if recorte_tematico and recorte_tematico.strip() else ""
 
@@ -73,7 +79,7 @@ class EpistemicAgent:
 
         try:
             resposta_llm = await self.llm_client.generate(
-                model=config.model_supervisor,
+                model=model_for('supervisor'),
                 prompt=prompt,
                 system_prompt=system_prompt,
                 temperature=0.2,
@@ -110,3 +116,29 @@ class EpistemicAgent:
             )
 
         return state
+
+    @staticmethod
+    def _gerar_outline_base(state: DocumentoAcademicoState) -> ResearchOutlineSchema:
+        """Gera um plano estrutural deterministico compativel com os capitulos atuais."""
+        is_tese = state.tipo_documento == TipoDocumentoEnum.PROJETO_TESE
+        prefixo = "Projeto de tese" if is_tese else "Artigo cientifico"
+        secoes = [
+            ("1. Introducao", "Delimitar problema, hipotese e objetivos."),
+            ("2. Marco teorico", "Organizar literatura, doutrina e estado da arte."),
+            ("3. Metodologia", "Explicitar metodo, corpus e criterios de analise."),
+            ("4. Consideracoes finais", "Confrontar resultados, limites e conclusao."),
+        ]
+        return ResearchOutlineSchema(
+            tese_central=state.hipotese,
+            problema_pesquisa=state.problema_pesquisa,
+            hipotese=state.hipotese,
+            metodologia_resumida=state.desenho_metodologico,
+            secoes=[
+                OutlineSectionSchema(
+                    titulo=titulo,
+                    objetivo=f"{prefixo}: {objetivo}",
+                    subsecoes=[OutlineSubsectionSchema(titulo=titulo, objetivo=objetivo)],
+                )
+                for titulo, objetivo in secoes
+            ],
+        )

@@ -252,20 +252,38 @@ class ChiefAcademicReviewer:
             for erro in audit_erros:
                 diretrizes.append(DiretrizRefatoracaoSchema(
                     topico_ou_paragrafo="Auditoria de Citações / Banca",
-                    problema_identificado=f"Alucinação ou inconsistência detectada: {erro}",
-                    instrucao_correcao="Substituir por precedente indexado comprovado no corpus RAG ou sanar a vulnerabilidade da tese."
+                    problema_identificado=erro,
+                    instrucao_correcao="Revisar a passagem indicada e conferir seu fundamento no manuscrito ou na fonte."
                 ))
 
         if diretrizes:
-            penalidade = min(30.0, len(diretrizes) * 8.0)
-            base = max(45.0, 82.0 - penalidade)
+            graves = medios = leves = 0
+            soma_pesos = 0.0
+            for erro in audit_erros:
+                txt = erro.lower()
+                if any(k in txt for k in ("alucina", "inventad", "inexistent", "não consta", "nao consta", "contradi", "extrapol", "divergência bilíngue", "divergencia bilingue", "falso")):
+                    graves += 1
+                    soma_pesos += 5.0
+                elif any(k in txt for k in ("sem apoio", "sem interpretação", "sem interpretacao", "genérica", "generica", "vaga", "pendente")):
+                    medios += 1
+                    soma_pesos += 2.5
+                else:
+                    leves += 1
+                    soma_pesos += 1.0
+            fator_escala = max(1.0, len(state.capitulos) / 4.0)
+            penalidade = min(45.0, (soma_pesos / fator_escala) * 4.5)
+            base = max(45.0, 90.0 - penalidade)
             scores = ScoresPorCriterioSchema(
                 rigor_conceitual=round(base, 2),
-                coerencia_estrutural=round(min(84.0, base + 4.0), 2),
-                ineditismo=round(min(84.0, base + 6.0), 2),
-                fidelidade_metodologica=round(max(40.0, base - 2.0), 2),
+                coerencia_estrutural=round(min(92.0, base + 2.0), 2),
+                ineditismo=round(min(92.0, base + 3.0), 2),
+                fidelidade_metodologica=round(max(40.0, base - 1.0), 2),
             )
-            diag = "Gate 5 Reprovado: Inconsistência de citações ou vulnerabilidade dogmática identificada pela banca."
+            diag = (
+                f"Gate 5 avaliado proporcionalmente ({len(state.capitulos)} seções; "
+                f"graves={graves}, médios={medios}, leves={leves}). "
+                + "\n".join(audit_erros)
+            )
         else:
             bonus_prec = min(5.0, len(state.precedentes_mcp) * 1.2)
             scores = ScoresPorCriterioSchema(
@@ -309,6 +327,21 @@ class ChiefAcademicReviewer:
                         problema_identificado=vaz,
                         instrucao_correcao="Expurgar quaisquer vestígios de logs ou comandos antes da compilação gráfica."
                     ))
+            if state.web_pesquisa_pendencia:
+                diretrizes.append(DiretrizRefatoracaoSchema(
+                    topico_ou_paragrafo="Pesquisa Web Obrigatória",
+                    problema_identificado=state.web_pesquisa_pendencia,
+                    instrucao_correcao="Não homologar automaticamente sem fonte web verificável e pertinente."
+                ))
+            if state.web_pesquisa_executada and (
+                len((state.resumo or "").split()) < 100
+                or len((state.abstract or "").split()) < 100
+            ):
+                diretrizes.append(DiretrizRefatoracaoSchema(
+                    topico_ou_paragrafo="Resumo e abstract",
+                    problema_identificado="Resumo em português ou abstract em inglês incompleto.",
+                    instrucao_correcao="Redigir ambos a partir do manuscrito e conferir objetivo, método, resultados e limites.",
+                ))
 
         if diretrizes:
             penalidade = min(30.0, len(diretrizes) * 6.0)

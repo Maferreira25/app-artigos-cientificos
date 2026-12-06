@@ -1,6 +1,6 @@
 import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
-from src.config import config
+from src.config import model_for
 from src.schemas import (
     DocumentoAcademicoState,
     GateAvaliadoEnum,
@@ -107,10 +107,17 @@ class AcademicPipelineOrchestrator:
         tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO,
         idioma: str = "pt",
         max_refinement_cycles: int = 3,
+        book_id: Optional[str] = None,
     ) -> DocumentoAcademicoState:
         """Executa a máquina de estados completa com supervisão passo a passo e melhoria incremental."""
         idioma_norm = "es" if str(idioma).lower() == "es" else "pt"
-        state = DocumentoAcademicoState(titulo=titulo, tema=tema, tipo_documento=tipo_documento, idioma=idioma_norm)
+        state = DocumentoAcademicoState(
+            titulo=titulo,
+            tema=tema,
+            tipo_documento=tipo_documento,
+            idioma=idioma_norm,
+            livro_indicado_id=(book_id.strip() if book_id and book_id.strip() else None),
+        )
 
         def _notify(gate: str, status: str, message: str, parecer: Optional[ParecerRevisaoGeralSchema] = None):
             if progress_callback:
@@ -128,6 +135,7 @@ class AcademicPipelineOrchestrator:
 
         async def _gate_1(s: DocumentoAcademicoState, diretrizes: str):
             s = await self.epistemic_agent.formular_problema_e_hipotese(s, tema, recorte_tematico=diretrizes or None)
+            s.outline = self.epistemic_agent._gerar_outline_base(s)
             return s, self.reviewer.avaliar_gate_1_epistemico(s)
 
         async def _gate_2(s: DocumentoAcademicoState, _diretrizes: str):
@@ -147,11 +155,11 @@ class AcademicPipelineOrchestrator:
             return s, self.reviewer.avaliar_gate_5_citacoes_banca(s, audit_erros=erros_citacao)
 
         gates = [
-            (GateAvaliadoEnum.GATE_1_EPISTEMICO, "Gate 1 - Epistemologia e Problematização", config.model_supervisor, "REPROVADO_GATE_1", _gate_1),
-            (GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO, "Gate 2 - Revisão Bibliográfica RSL e MCP", config.model_literature, "REPROVADO_GATE_2", _gate_2),
-            (GateAvaliadoEnum.GATE_3_METODOLOGICO, "Gate 3 - Metodologia e Jurimetria Empírica", config.model_methodology, "REPROVADO_GATE_3", _gate_3),
-            (GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL, "Gate 4 - Redação Seccional Modular", config.model_writer, "REPROVADO_GATE_4", _gate_4),
-            (GateAvaliadoEnum.GATE_5_CITACOES_BANCA, "Gate 5 - Auditoria Anti-Alucinação e Banca", config.model_defense, "REPROVADO_GATE_5", _gate_5),
+            (GateAvaliadoEnum.GATE_1_EPISTEMICO, "Gate 1 - Epistemologia e Problematização", model_for('supervisor'), "REPROVADO_GATE_1", _gate_1),
+            (GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO, "Gate 2 - Revisão Bibliográfica RSL e MCP", model_for('literature'), "REPROVADO_GATE_2", _gate_2),
+            (GateAvaliadoEnum.GATE_3_METODOLOGICO, "Gate 3 - Metodologia e Jurimetria Empírica", model_for('methodology'), "REPROVADO_GATE_3", _gate_3),
+            (GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL, "Gate 4 - Redação Seccional Modular", model_for('writer'), "REPROVADO_GATE_4", _gate_4),
+            (GateAvaliadoEnum.GATE_5_CITACOES_BANCA, "Gate 5 - Auditoria Anti-Alucinação e Banca", model_for('defense'), "REPROVADO_GATE_5", _gate_5),
         ]
 
         for gate_enum, titulo_gate, model_name, fail_status, step_fn in gates:
@@ -161,7 +169,7 @@ class AcademicPipelineOrchestrator:
             if not ok:
                 return state
 
-        msg_g6 = f"[Gate 6] Homologação Final do Revisor Geral ({self._rotulo_modelo(config.model_supervisor)})..."
+        msg_g6 = f"[Gate 6] Homologação Final do Revisor Geral ({self._rotulo_modelo(model_for('supervisor'))})..."
         logger.info(msg_g6)
         _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "RUNNING", msg_g6)
         parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)

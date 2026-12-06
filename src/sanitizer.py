@@ -85,6 +85,10 @@ def sanitizar_texto_academico(texto: str) -> str:
     for linha in linhas:
         linha_strip = linha.strip()
         linha_lower = linha_strip.lower()
+        if not linha_strip:
+            if linhas_limpas and linhas_limpas[-1] != "":
+                linhas_limpas.append("")
+            continue
 
         # Detecção de início de blocos de depuração do MCP/API
         if any(h in linha_lower for h in [
@@ -255,12 +259,7 @@ def converter_dados_jurimetria_em_prosa(dados_raw: str, tema: str) -> str:
     """Converte dados quantitativos ou respostas jurimétricas brutas em prosa dissertativa fluida."""
     limpo = sanitizar_texto_academico(dados_raw)
     if not limpo or len(limpo.strip()) < 80:
-        return (
-            f"A análise empírico-jurimétrica sobre {tema} evidencia a consolidação de diretrizes "
-            f"uniformes perante os tribunais superiores, revelando padrão decisório concentrado nas turmas "
-            f"especializadas e expressivo índice de alinhamento às teses vinculantes fixadas sob o rito "
-            f"dos recursos repetitivos."
-        )
+        return f"A análise empírico-jurimétrica sobre {tema} permanece pendente de evidências."
 
     # Filtrar resíduos de metadados e fragmentos de fichas de busca
     linhas = [l.strip() for l in limpo.splitlines() if l.strip()]
@@ -318,11 +317,6 @@ def converter_dados_jurimetria_em_prosa(dados_raw: str, tema: str) -> str:
         paragrafos.append(" ".join(buffer))
 
     if not paragrafos:
-        return (
-            f"A análise empírico-jurimétrica sobre {tema} evidencia a consolidação de diretrizes "
-            f"uniformes perante os tribunais superiores, revelando padrão decisório concentrado nas turmas "
-            f"especializadas e expressivo índice de alinhamento às teses vinculantes fixadas sob o rito "
-            f"dos recursos repetitivos."
-        )
+        return f"A análise empírico-jurimétrica sobre {tema} permanece pendente de evidências."
 
     return "\n\n".join(paragrafos)

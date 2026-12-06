@@ -5,7 +5,7 @@ from src.exporter import AcademicExporter
 from src.importer import AcademicPaperImporter
 from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum
 from src.agents.sectional_writer_agent import SectionalWriterAgent
-from src.web import app, _resolver_caminho_seguro_output
+from src.web import app, _resolver_caminho_seguro_output, obter_job
 from src.config import config
 from fastapi import HTTPException
 
@@ -85,6 +85,13 @@ async def test_web_index_and_config():
         assert "Gerar Novo Paper" in html
         assert "Revisar & Elevar Paper Existente" in html
         assert "escapeHtml" in html
+        assert "batch-panel" in html
+        assert "/api/generate/batch" in html
+        assert "startBatchPolling" in html
+        assert "resumeBatchJob" in html
+        assert "PROJETO_TESE" in html
+        assert "gen-figure" in html
+        assert "Baixar Diagrama SVG" in html
         assert "Outfit" in html
         assert "IBM Plex Mono" in html
         assert "/static/logo_emblem.png" in html
@@ -145,6 +152,53 @@ async def test_web_history_preview_and_on_demand_pdf(tmp_path, monkeypatch):
         with pytest.raises(HTTPException) as exc_info:
             _resolver_caminho_seguro_output("..")
         assert exc_info.value.status_code == 400
+
+@pytest.mark.asyncio
+async def test_web_job_steps_endpoint_returns_404_for_unknown_job():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/jobs/nao-existe/steps")
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_web_generate_batch_creates_independent_traceable_jobs(monkeypatch):
+    async def noop_executor(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr("src.web.executar_job_geracao", noop_executor)
+    payload = {
+        "items": [
+            {"titulo": "Titulo do primeiro artigo", "tema": "Tema do primeiro artigo", "gerar_pdf": False, "gerar_docx": False},
+            {"titulo": "Titulo do segundo artigo", "tema": "Tema do segundo artigo", "gerar_pdf": False, "gerar_docx": False},
+        ]
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/generate/batch", json=payload)
+        batch_status = await client.get(f"/api/batches/{response.json().get('batch_id', '')}")
+        invalid_empty = await client.post("/api/generate/batch", json={"items": []})
+        invalid_large = await client.post("/api/generate/batch", json={"items": payload["items"] * 6})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "QUEUED"
+    assert len(body["job_ids"]) == 2
+    assert body["batch_id"]
+    assert body["parent_job_id"]
+    assert batch_status.status_code == 200
+    assert batch_status.json()["total"] == 2
+    assert batch_status.json()["status"] == "RUNNING"
+    assert batch_status.json()["parent_job_id"] == body["parent_job_id"]
+    parent_job = obter_job(body["parent_job_id"])
+    assert parent_job["mode"] == "BATCH"
+    assert parent_job["batch_size"] == 2
+    for index, job_id in enumerate(body["job_ids"]):
+        job = obter_job(job_id)
+        assert job["batch_id"] == body["batch_id"]
+        assert job["batch_index"] == index
+        assert job["batch_size"] == 2
+    assert invalid_empty.status_code == 422
+    assert invalid_large.status_code == 422
 
 
 @pytest.mark.asyncio

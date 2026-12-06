@@ -66,7 +66,18 @@ def test_gate_5_reprovado_por_citacao_alucinada(reviewer):
     parecer = reviewer.avaliar_gate_5_citacoes_banca(state, audit_erros=erros)
     assert parecer.status_decisao == StatusDecisaoEnum.REJEITADO_EXIGE_REFATORACAO
     assert parecer.autorizacao_avanco is False
-    assert "Alucinação" in parecer.diretrizes_refatoracao[0].problema_identificado
+    assert "REsp 9.999.999/DF" in parecer.diretrizes_refatoracao[0].problema_identificado
+
+
+def test_gate_5_proporcional_ao_tamanho_e_peso(reviewer):
+    state = DocumentoAcademicoState(
+        capitulos={f"Seção {i}": "Texto analítico suficientemente denso." for i in range(1, 17)}
+    )
+    erros_leves = ["S1P1 — «Trecho»: Ajuste de estilo. Melhorar fluidez."]
+    parecer = reviewer.avaliar_gate_5_citacoes_banca(state, audit_erros=erros_leves)
+    assert parecer.autorizacao_avanco is True
+    assert parecer.status_decisao == StatusDecisaoEnum.APROVADO_COM_RESSALVAS_MENORES
+    assert parecer.score_global >= 85.0
 
 def test_gate_6_homologacao_com_etapas_anteriores_aprovadas(reviewer):
     state = DocumentoAcademicoState()

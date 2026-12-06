@@ -40,12 +40,26 @@ def test_continuous_scoring_varies_with_content_density():
 
 
 @pytest.mark.asyncio
-async def test_orchestrator_incremental_improvement_max_3_cycles(tmp_path):
+async def test_orchestrator_incremental_improvement_max_3_cycles(tmp_path, monkeypatch):
     orch = AcademicPipelineOrchestrator(
         rag_store=RagStore(storage_dir=tmp_path / "corpus"),
         threshold=99.9,  # força pontuação abaixo do limiar para acionar melhoria incremental
         max_gate_retries=0,
     )
+    async def mcp(*args, **kwargs):
+        return "STJ REsp 456/SP. Registro consultado."
+
+    async def literature(*args, **kwargs):
+        return []
+
+    async def generate(**kwargs):
+        if "apontamentos (lista)" in kwargs["prompt"]:
+            return '{"parecer":"Revisado","apontamentos":[]}'
+        return "O estudo confronta as hipóteses concorrentes com a documentação recuperada. " * 10
+
+    monkeypatch.setattr(orch.mcp_client, "call_tool", mcp)
+    monkeypatch.setattr(orch.llm_client, "generate", generate)
+    monkeypatch.setattr(orch.web_researcher, "pesquisar_tudo", literature)
     orch.reviewer.threshold = 85.0
 
     # Simular que o Gate 6/global fique < 85.0 na primeira passada e melhore

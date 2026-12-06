@@ -1,6 +1,7 @@
 import pytest
 from src.web_researcher import AcademicWebResearcher
 from src.schemas import ArtigoCientificoPesquisadoSchema
+from src.agents.literature_review_agent import LiteratureReviewAgent
 
 @pytest.mark.asyncio
 async def test_web_researcher_reconstruir_abstract():
@@ -39,3 +40,26 @@ async def test_web_researcher_pesquisa_live_resiliente():
         assert len(artigos) <= 3
         assert hasattr(artigos[0], "titulo")
         assert hasattr(artigos[0], "periodico_ou_repositorio")
+
+def test_literature_review_normaliza_e_deduplica_referencias():
+    artigos = [
+        ArtigoCientificoPesquisadoSchema(
+            titulo="Fonte A", autores="Autora A", periodico_ou_repositorio="Revista",
+            doi_ou_url="https://doi.org/10.1234/a", fonte_pesquisa="openalex"
+        ),
+        ArtigoCientificoPesquisadoSchema(
+            titulo="Fonte A duplicada", autores="Autora A", periodico_ou_repositorio="Revista",
+            doi_ou_url="HTTPS://DOI.ORG/10.1234/A", fonte_pesquisa="crossref"
+        ),
+        ArtigoCientificoPesquisadoSchema(
+            titulo="Fonte B", autores="Autora B", periodico_ou_repositorio="Repositorio",
+            fonte_pesquisa="scielo"
+        ),
+    ]
+
+    normalizadas = LiteratureReviewAgent._normalizar_referencias(artigos)
+
+    assert len(normalizadas) == 2
+    assert normalizadas[0].id_citacao == "https://doi.org/10.1234/a"
+    assert normalizadas[0].origem == "openalex"
+    assert not any(item.verificada for item in normalizadas)

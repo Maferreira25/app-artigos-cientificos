@@ -1,5 +1,6 @@
 import pytest
 import httpx
+import json
 from src.mcp_client import JurisprudenciaMcpClient
 from src.rag_store import RagStore
 
@@ -23,6 +24,46 @@ async def test_mcp_client_success():
     res = await client.buscar_teses_vinculantes("Tema 1015")
     assert "REsp 1.845.234" in res
     assert "Ementa oficial" in res
+
+
+@pytest.mark.asyncio
+async def test_mcp_client_preserva_endpoint_mcp_ai_e_headers_builder():
+    def handler(request: httpx.Request):
+        assert str(request.url) == "https://api.mcp.ai/p_jurisprudencia?ms=1790691720000"
+        assert request.headers["Authorization"] == "Bearer access-token"
+        assert request.headers["X-Builder-Token"] == "builder-token"
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "OK"}]}},
+        )
+
+    client = JurisprudenciaMcpClient(
+        mcp_url="https://api.mcp.ai/p_jurisprudencia?ms=1790691720000",
+        bearer_token="access-token",
+        builder_token="builder-token",
+        transport=httpx.MockTransport(handler),
+    )
+    assert await client.pesquisar_ementas("segurança jurídica") == "OK"
+
+
+@pytest.mark.asyncio
+async def test_mcp_client_mcp_ai_rest_busca_jurisprudencia():
+    def handler(request: httpx.Request):
+        assert str(request.url) == "https://api.mcp.ai/api/jurisprudencia/buscar"
+        assert request.headers["Authorization"] == "Bearer access-token"
+        assert "X-Builder-Token" not in request.headers
+        body = json.loads(request.content)
+        assert body == {"termo": "segurança jurídica", "tribunais": ["STJ"], "max": 10}
+        return httpx.Response(200, json={"resultados": [{"id": "resp-1"}]})
+
+    client = JurisprudenciaMcpClient(
+        mcp_url="https://api.mcp.ai/api/jurisprudencia/buscar",
+        bearer_token="access-token",
+        builder_token="builder-token",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await client.pesquisar_ementas("segurança jurídica", tribunal="STJ")
+    assert '"resp-1"' in result
 
 @pytest.mark.asyncio
 async def test_mcp_client_fallback_on_unknown_tool():

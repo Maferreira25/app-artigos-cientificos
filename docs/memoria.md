@@ -147,3 +147,56 @@ Este documento registra cronologicamente todas as novas alterações, melhorias 
   - Gate 6 (Homologação Final): **95.50**
 - **Testes & Qualidade:**
   - 46 testes automatizados executados e aprovados com 100% de sucesso.
+
+## Plano de execução de 01/12/2026 — livros indicados e pesquisa obrigatória na web
+
+**Objetivo.** Permitir cadastrar um PDF no acervo e indicar uma obra para cada artigo. A indicação obriga a consultar a obra e prestar contas do resultado. Em toda geração, com ou sem indicação, o sistema também pesquisa fontes verificáveis da web e consulta o acervo pertinente, inclusive jurisprudência. Uma obra sem relação com o problema pode terminar sem citação.
+
+**Estado do plano.** Proposto para implementação incremental. Os critérios abaixo são verificações a executar, não resultados já obtidos.
+
+### 1. Confirmar o contrato do acervo antes de habilitar escrita
+
+- Inventariar, em leitura, a relação entre o PDF no Storage, o cadastro em Supabase e os trechos em Qdrant. Confirmar identificadores, metadados bibliográficos, paginação, modelo de vetores e eventual processo de ingestão usado pelos demais sistemas. Conferir uma obra existente de ponta a ponta.
+- Manter os agentes com acesso de leitura. O envio terá uma operação separada no servidor, autorizada apenas para cadastrar livros no destino aprovado. Não ampliar a política de leitura de jurisprudência nem expor uma chave administrativa ao navegador. Como o banco é compartilhado, confirmar o destino e a permissão de escrita antes de ativar uploads reais. Se houver ingestão oficial, usá-la para evitar cadastros incompatíveis.
+- Aceite: identificar como um livro pronto pode ser localizado por ID e ter um trecho recuperado, e comprovar que o perfil dos agentes continua sem permissão de escrita.
+
+### 2. Implementar cadastro e processamento do PDF
+
+- Em src/web.py, definir as operações de envio, consulta de andamento e busca no catálogo. Retornar um ID estável e o estado do livro. Avaliar o extrator existente em src/importer.py para verificar se preserva as páginas. Validar autorização, tamanho, conteúdo PDF e legibilidade antes de disponibilizar a obra.
+- Guardar o original no Storage autorizado, registrar os dados bibliográficos disponíveis e indexar trechos com o ID da obra, a edição quando conhecida e a página de origem. Distinguir página do arquivo de numeração impressa. Para PDF protegido ou digitalizado sem texto recuperável, informar o motivo e a ação possível.
+- Processar fora da requisição de envio. Reconhecer arquivos idênticos pelo conteúdo, inclusive em envios simultâneos. Marcar como disponível somente após verificar a recuperação de um trecho. Em falha parcial, preservar estado retomável e evitar duplicatas.
+- Testar PDF válido, formato disfarçado, limite de tamanho, páginas vazias, arquivo protegido, reenvio simultâneo e falha entre armazenamento e indexação.
+
+### 3. Adicionar dois controles distintos ao formulário de geração
+
+- Em src/static/index.html, incluir **Adicionar livro em PDF** com seleção de arquivo, confirmação de título e autoria quando necessário, progresso e mensagem final. O cadastro é reutilizável em artigos futuros.
+- Incluir **Livro para consultar neste artigo** com busca por título ou autor, identificação da edição e seleção por ID. Após cadastrar, oferecer “Usar neste artigo”. Permitir escolher obra anterior, remover a seleção ou gerar sem indicar livro. Explicar junto ao campo que a pesquisa na web ocorre em todos os casos.
+- Em src/schemas.py e no fluxo de criação do job, acrescentar uma seleção opcional com padrão vazio para pedidos antigos. Validar no servidor existência, acesso e disponibilidade. Preservar a escolha em retomadas e isolar escolhas entre artigos de um lote.
+- Testar navegação por teclado, anúncio de progresso e falhas, títulos iguais em edições distintas, obra indisponível e geração sem seleção.
+
+#### Modal de livros indexados
+
+- Ao lado de **Livro para consultar neste artigo**, incluir **Ver todos os livros indexados**. Abrir o catálogo sem filtro inicial e sem exigir que o usuário digite um termo. Incluir as obras já existentes no banco e as cadastradas posteriormente, assim que a indexação estiver confirmada.
+- Listar em modo de leitura uma entrada por obra e edição, identificada pelo ID do acervo. Exibir título, autoria e edição quando disponíveis. Usar ordenação estável e paginação para percorrer todo o catálogo, sem carregar PDFs ou trechos. A busca por título ou autor é opcional.
+- Em cada entrada, oferecer **Usar neste artigo**. A ação preenche o campo do formulário e mantém a pesquisa web obrigatória. Fechar o modal sem escolher preserva a seleção anterior.
+- Validar com um acervo de várias páginas, incluindo livros anteriores à implantação, edições de mesmo título e obras com vários trechos indexados. Conferir os IDs listados contra o catálogo de teste para detectar omissões e duplicatas. Testar também acervo vazio, erro de consulta com nova tentativa, navegação por teclado, fechamento com Escape e retorno do foco ao botão de abertura.
+
+### 4. Executar buscas complementares e registrar a evidência
+
+- Integrar a seleção ao LiteratureReviewAgent. Usar o tema e a pergunta para três consultas independentes: pesquisa web pelo AcademicWebResearcher, busca temática geral no acervo e leitura dirigida por ID dentro da obra indicada. A seleção nunca vira filtro global. Consultar jurisprudência pertinente por meio dos conectores de leitura existentes.
+- Na web, recuperar material de periódico, repositório acadêmico ou órgão oficial, verificar identidade por DOI ou URL canônica e avaliar pertinência e conteúdo disponível. Registrar origem, autoria disponível e passagem ou resumo consultado. Um registro de catálogo, por si só, não sustenta uma conclusão sobre o teor da obra. Eliminar duplicatas entre provedores.
+- No livro, buscar passagens relevantes e contexto adjacente. Registrar argumento, fundamentos, limites e localização. Diferenciar consulta por trechos de leitura integral. Se houver falha técnica, oferecer retomada. Se a leitura funcionar mas não houver contribuição pertinente, registrar esse resultado.
+- Aceite: mesmo com um livro altamente relevante, a pesquisa web é executada. Se nenhum material web verificável e pertinente for recuperado após as tentativas previstas, sinalizar pendência e impedir homologação automática. Nunca preencher a lacuna com referências inventadas.
+
+### 5. Levar a leitura à redação, à revisão e ao resultado
+
+- Transmitir evidências identificáveis ao agente de redação seccional. Pedir síntese original que relacione os argumentos do livro, os achados da web e os julgados pertinentes. Distinguir posição do autor, interpretação do sistema e conclusão do artigo. Tratar texto importado como material de referência.
+- No agente de banca, verificar se cada atribuição relevante tem apoio no trecho registrado e se a referência corresponde à obra e edição consultadas. Conferir o identificador da evidência após revisão do texto. Não atribuir páginas ausentes em livros antigos.
+- Mostrar junto ao resultado um registro simples com obra indicada, passagens consultadas, localização, seção em que contribuíram ou motivo para ausência de citação, além das fontes web utilizadas. Preservar a ligação entre citações e bibliografia nos formatos de saída existentes.
+
+### 6. Validar por etapa e pelo fluxo completo
+
+- Executar testes unitários de ingestão, seleção e verificação de evidências. Nos testes de integração, simular falhas isoladas de Storage, Qdrant, pesquisa web e modelo. Confirmar que o texto da evidência selecionada chega ao redator e que uma atribuição sem suporte impede aprovação.
+- No frontend, cadastrar um PDF de teste autorizado, aguardar disponibilidade, selecioná-lo e gerar um artigo com tema conhecido. Conferir manualmente na página do PDF o argumento usado e abrir a fonte web citada. Repetir com livro fora de tema, sem livro, com a web indisponível e com dois artigos simultâneos com escolhas diferentes.
+- Fazer a primeira validação de escrita em destino isolado autorizado. Validar leitura do acervo compartilhado com as credenciais restritas. Registrar resultados reais por etapa, revisar o diff e reportar verificações pendentes antes de liberar a funcionalidade.
+

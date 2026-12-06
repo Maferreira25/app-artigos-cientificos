@@ -1,4 +1,5 @@
 import os
+from contextvars import ContextVar
 from pathlib import Path
 from dataclasses import dataclass
 from dotenv import load_dotenv
@@ -7,11 +8,24 @@ from dotenv import load_dotenv
 _base_dir = Path(__file__).resolve().parent.parent
 load_dotenv(_base_dir / ".env", override=False)
 
+
+def _first_non_empty(*names: str) -> str | None:
+    for name in names:
+        value = os.getenv(name)
+        if value and value.strip():
+            return value.strip()
+    return None
+
 @dataclass
 class PipelineConfig:
     # Servidor MCP de Jurisprudência (Padrão: Bridge Cloudflare Workers HTTPS)
     mcp_url: str = os.getenv("MCP_URL", os.getenv("MCP_SERVER_URL", os.getenv("JURISPRUDENCIA_MCP_URL", "https://jurisprudenciaia-mcp.michel-aires2012.workers.dev")))
-    mcp_bearer_token: str | None = os.getenv("MCP_BEARER_TOKEN", None)
+    mcp_bearer_token: str | None = _first_non_empty(
+        "MCP_BEARER_TOKEN", "MCP_CLIENT_API_KEY", "MCP_BUILDER_TOKEN"
+    )
+    mcp_builder_token: str | None = _first_non_empty(
+        "MCP_BUILDER_TOKEN", "MCP_CLIENT_API_KEY", "MCP_BEARER_TOKEN"
+    )
     mcp_timeout: float = float(os.getenv("MCP_TIMEOUT", "10.0"))
     
     # Limiar acadêmico eliminatório
@@ -25,24 +39,48 @@ class PipelineConfig:
     templates_dir: Path = _base_dir / os.getenv("TEMPLATES_DIR", "templates")
 
     # Provedor e Chaves de API
-    llm_provider: str = os.getenv("LLM_PROVIDER", "openrouter").lower()
+    llm_provider: str = os.getenv(
+        "LLM_PROVIDER",
+        "gemini" if os.getenv("GEMINI_API_KEY") and not os.getenv("OPENROUTER_API_KEY") else "openrouter",
+    ).lower()
     openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY", None)
+    gemini_api_key: str | None = os.getenv("GEMINI_API_KEY", None)
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    gemini_base_url: str = os.getenv(
+        "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+    )
 
     # Acervo RAG Remoto (Supabase Storage + Qdrant Cloud)
     supabase_url: str | None = os.getenv("SUPABASE_URL", None)
-    supabase_service_role_key: str | None = os.getenv("SUPABASE_SERVICE_ROLE_KEY", None)
+    supabase_service_role_key: str | None = _first_non_empty("SUPABASE_READ_KEY", "SUPABASE_SERVICE_ROLE_KEY")
     supabase_bucket: str = os.getenv("SUPABASE_BUCKET", "corpus-rag")
+    supabase_reader_uid: str = os.getenv("SUPABASE_READER_UID", "")
+    supabase_reader_email: str = os.getenv("SUPABASE_READER_EMAIL", "")
+    supabase_reader_password: str = os.getenv("SUPABASE_READER_PASSWORD", "")
     qdrant_url: str | None = os.getenv("QDRANT_URL", None)
     qdrant_api_key: str | None = os.getenv("QDRANT_API_KEY", None)
     qdrant_collection: str = os.getenv("QDRANT_COLLECTION", "jurisprudencia_rag")
+    qdrant_additional_judicial_collections: str = os.getenv("QDRANT_ADDITIONAL_JUDICIAL_COLLECTIONS", "")
+    qdrant_book_collection: str = os.getenv("QDRANT_BOOK_COLLECTION", "")
+
+    # Cadastro e Ingestão Isolada de Livros em PDF (separado do perfil leitor dos agentes)
+    books_write_supabase_key: str | None = _first_non_empty("BOOKS_WRITE_SUPABASE_KEY", "SUPABASE_BOOKS_WRITE_KEY")
+    books_storage_bucket: str = os.getenv("BOOKS_STORAGE_BUCKET", "livros-rag")
+    books_supabase_table: str = os.getenv("BOOKS_SUPABASE_TABLE", "livros_rag")
+    books_qdrant_collection: str = _first_non_empty("BOOKS_QDRANT_COLLECTION", "QDRANT_BOOK_COLLECTION") or "livros_rag"
+    books_upload_token: str | None = _first_non_empty("BOOKS_UPLOAD_TOKEN")
+    gemini_embedding_model: str = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
 
     # Persistência Local de Jobs Web (SQLite)
     jobs_db_path: Path = _base_dir / os.getenv("JOBS_DB_PATH", "output/jobs.db")
     max_job_history: int = int(os.getenv("MAX_JOB_HISTORY", "50"))
+    export_validation_enabled: bool = os.getenv("EXPORT_VALIDATION_ENABLED", "true").lower() in ("1", "true", "yes")
+    export_validation_strict: bool = os.getenv("EXPORT_VALIDATION_STRICT", "false").lower() in ("1", "true", "yes")
 
     # Modelos por Papel Acadêmico (Quadro 2)
     model_supervisor: str = os.getenv("MODEL_SUPERVISOR", "deepseek/deepseek-chat")
     model_writer: str = os.getenv("MODEL_WRITER", "deepseek/deepseek-chat")
+    model_research_advisor: str = os.getenv("MODEL_RESEARCH_ADVISOR", "anthropic/claude-sonnet-4.6")
     model_literature: str = os.getenv("MODEL_LITERATURE", "deepseek/deepseek-chat")
     model_methodology: str = os.getenv("MODEL_METHODOLOGY", "deepseek/deepseek-chat")
     model_defense: str = os.getenv("MODEL_DEFENSE", "deepseek/deepseek-chat")
@@ -55,3 +93,8 @@ class PipelineConfig:
         self.templates_dir.mkdir(parents=True, exist_ok=True)
 
 config = PipelineConfig()
+selected_models = ContextVar("selected_models", default=None)
+
+
+def model_for(role: str) -> str:
+    return (selected_models.get() or {}).get(role) or getattr(config, f"model_{role}")

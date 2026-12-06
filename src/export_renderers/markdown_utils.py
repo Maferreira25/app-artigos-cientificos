@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 from typing import List, Tuple
 from src.schemas import DocumentoAcademicoState
-from src.domain_fallbacks import obter_referencias_base_por_tema
+from src.evidence import CASE, case_key
 
 
 def limpar_markdown_inline(texto: str) -> str:
@@ -79,28 +79,107 @@ def ordenar_chaves_capitulos(chaves: List[str]) -> List[str]:
     return sorted(chaves, key=_peso)
 
 
+def _formatar_autor_abnt(nome_autor: str) -> str:
+    nome = (nome_autor or "").strip()
+    if not nome:
+        return "AUTOR DESCONHECIDO"
+    if "," in nome:
+        return nome
+    partes = nome.split()
+    if len(partes) > 1:
+        return f"{partes[-1].upper()}, {' '.join(partes[:-1])}"
+    return nome.upper()
+
+
+def padrao_citacao_autor_ano(artigo) -> str:
+    """Expressão para uma chamada autor-ano com os autores e o ano informados."""
+    ano = (artigo.ano or "").strip()
+    if not re.fullmatch(r"\d{4}", ano):
+        return ""
+    autores = [item.strip() for item in re.split(r",|\s+e\s+|\s+&\s+", artigo.autores or "") if item.strip()]
+    sobrenomes = [item.split()[-1] for item in autores]
+    if not sobrenomes:
+        return ""
+    if len(sobrenomes) == 1:
+        return rf"\b{re.escape(sobrenomes[0])}\s*\(\s*{ano}\s*\)"
+    else:
+        nomes = r"\s+(?:e|&)\s+".join(re.escape(nome) for nome in sobrenomes)
+        return rf"\b{nomes}\s*\(\s*{ano}\s*\)"
+
+
+def _citado_por_autor_ano(artigo, corpo: str) -> bool:
+    padrao = padrao_citacao_autor_ano(artigo)
+    return bool(padrao and re.search(padrao, corpo, flags=re.IGNORECASE))
+
+
+def anotar_fontes_verificadas(texto: str, artigos, notas: dict) -> str:
+    """Insere marcas de nota apenas em chamadas autor-ano de fontes verificadas."""
+    for artigo in artigos:
+        if not artigo.verificada or not (artigo.doi_ou_url or "").strip():
+            continue
+        padrao = padrao_citacao_autor_ano(artigo)
+        if not padrao or not re.search(padrao, texto, flags=re.IGNORECASE):
+            continue
+        chave = (artigo.doi_ou_url, artigo.titulo)
+        if chave not in notas:
+            numero = len(notas) + 1
+            referencia = f"{artigo.autores}. {artigo.titulo}. {artigo.periodico_ou_repositorio}"
+            if artigo.ano:
+                referencia += f", {artigo.ano}"
+            notas[chave] = (numero, f"{referencia}. {artigo.doi_ou_url}")
+        numero = notas[chave][0]
+        texto = re.sub(padrao, lambda m: f"{m.group()}[^{numero}]", texto, flags=re.IGNORECASE)
+    return texto
+
+
 def gerar_referencias_tematicas(state: DocumentoAcademicoState) -> List[str]:
     """Gera referências bibliográficas e jurisprudenciais estritamente contextuais (ABNT NBR 6023)."""
-    refs: List[str] = obter_referencias_base_por_tema(state.tema)
+    refs: List[str] = []
+    body = "\n".join([state.resumo, *state.capitulos.values(), state.conclusao]).casefold()
+    cited = {case_key(m) for m in CASE.finditer(body)}
 
     for p in state.precedentes_mcp:
-        ref_prec = f"BRASIL. {p.tribunal}. *{p.processo}*. Relator: {p.relator}, julgado em {p.data_julgamento}."
+        match = CASE.fullmatch(p.processo)
+        if p.origem != "mcp" or not match or case_key(match, p.tribunal) not in cited:
+            continue
+        ref_prec = f"BRASIL. {p.tribunal}. *{p.processo}*."
+        if p.relator:
+            ref_prec += f" Relator: {p.relator}."
+        if p.data_julgamento:
+            ref_prec += f" Julgado em {p.data_julgamento}."
         if ref_prec not in refs:
             refs.append(ref_prec)
 
-    for art in state.artigos_pesquisados_web:
-        nome_autor = art.autores.strip()
-        if "," in nome_autor:
-            sobrenome_fmt = nome_autor
-        else:
-            partes = nome_autor.split()
-            if len(partes) > 1:
-                sobrenome_fmt = f"{partes[-1].upper()}, {' '.join(partes[:-1])}"
-            else:
-                sobrenome_fmt = nome_autor.upper()
-
+    artigos = state.referencias_registradas or state.artigos_pesquisados_web
+    for art in artigos:
+        identifiers = (art.id_citacao, art.doi_ou_url, art.titulo)
+        identificado = any(v and re.search(r"(?<!\w)" + re.escape(v.casefold()) + r"(?!\w)", body) for v in identifiers)
+        if not art.verificada or not (identificado or _citado_por_autor_ano(art, body)):
+            continue
+        sobrenome_fmt = _formatar_autor_abnt(art.autores)
         ref_art = f"{sobrenome_fmt}. {art.titulo}. *{art.periodico_ou_repositorio}*{f', {art.ano}' if art.ano else ''}.{f' Disponível em: <{art.doi_ou_url}>.' if art.doi_ou_url else ''}"
         if ref_art not in refs:
             refs.append(ref_art)
+
+    livros_vistos = set()
+    for ev in (*state.evidencias_livro, *state.evidencias_acervo_geral):
+        if not ev.title:
+            continue
+        citado = (
+            bool(ev.secao_contribuicao)
+            or ev.evidence_id.casefold() in body
+            or ev.title.casefold() in body
+        )
+        if not citado:
+            continue
+        chave_livro = (ev.book_id, ev.title.casefold(), (ev.edition or "").casefold())
+        if chave_livro in livros_vistos:
+            continue
+        livros_vistos.add(chave_livro)
+        autor_fmt = _formatar_autor_abnt(ev.author)
+        ed_str = f" {ev.edition.strip()}." if ev.edition and ev.edition.strip() else ""
+        ref_livro = f"{autor_fmt}. *{ev.title.strip()}*.{ed_str}"
+        if ref_livro not in refs:
+            refs.append(ref_livro)
 
     return sorted(refs)

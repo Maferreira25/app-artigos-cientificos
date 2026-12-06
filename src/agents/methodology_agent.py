@@ -2,7 +2,7 @@ from typing import Optional
 from src.schemas import DocumentoAcademicoState
 from src.mcp_client import JurisprudenciaMcpClient
 from src.llm import LlmClient
-from src.config import config
+from src.config import model_for
 from src.sanitizer import sanitizar_texto_academico, converter_dados_jurimetria_em_prosa
 
 class MethodologyAgent:
@@ -35,8 +35,7 @@ class MethodologyAgent:
 
         state.dados_jurimetria = {
             "tribunal": "STJ",
-            "recorte_temporal": "2019-2026",
-            "amostra_coletada": jurimetria_prosa
+            "amostra_coletada": jurimetria_raw
         }
 
         prompt = (
@@ -53,7 +52,7 @@ class MethodologyAgent:
 
         try:
             texto_metodologia = await self.llm_client.generate(
-                model=config.model_methodology,
+                model=model_for('methodology'),
                 prompt=prompt,
                 system_prompt=system_prompt,
                 temperature=0.2,
@@ -62,18 +61,6 @@ class MethodologyAgent:
             )
             state.desenho_metodologico = sanitizar_texto_academico(texto_metodologia)
         except Exception:
-            # Fallback determinístico estruturado em prosa acadêmica densa
-            state.desenho_metodologico = (
-                f"Adota-se como desenho de pesquisa a abordagem metodológica híbrida, articulando a investigação "
-                f"qualitativo-dogmática à jurimetria descritiva dos pronunciamentos das Cortes Superiores. "
-                f"A vertente analítico-crítica orienta-se pela hermenêutica reconstrutiva dos enunciados normativos "
-                f"e dos precedentes qualificados, confrontando os fundamentos decisórios com as garantias constitucionais vigentes.\n\n"
-                f"Os critérios de inclusão e amostragem temporal contemplam os acórdãos paradigmas proferidos pelo "
-                f"Superior Tribunal de Justiça e pelo Supremo Tribunal Federal entre 2019 e 2026, com foco nas controvérsias "
-                f"afetadas ao rito dos recursos repetitivos e da repercussão geral correlatas a '{tema}'. "
-                f"Essa delimitação viabiliza a observação empírica da dispersão decisória inicial e a identificação do momento "
-                f"de convergência hermenêutica após a fixação das teses vinculantes.\n\n"
-                f"{jurimetria_prosa}"
-            )
+            state.desenho_metodologico = jurimetria_prosa
 
         return state

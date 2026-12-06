@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 from src.config import config
 from src.export_renderers.markdown_utils import limpar_markdown_inline, obter_caminho_gravavel
+from src.utils.atomic_artifacts import substituir_artefato_atomico
 from src.utils.tex_env import resolver_ambiente_tex
 
 logger = logging.getLogger(__name__)
@@ -23,23 +24,52 @@ except ImportError:
     REPORTLAB_AVAILABLE = False
 
 if REPORTLAB_AVAILABLE:
+    class FootnotedParagraph(Paragraph):
+        def __init__(self, text, style, note_ids=(), bulletText=None, **kwargs):
+            super().__init__(text, style, bulletText=bulletText, **kwargs)
+            self.note_ids = list(note_ids or ())
+
+        def drawOn(self, canv, x, y, _sW=0):
+            for number in self.note_ids:
+                if number not in canv._page_footnotes:
+                    canv._page_footnotes.append(number)
+            return super().drawOn(canv, x, y, _sW)
+
     class ABNTNumberedCanvas(canvas.Canvas):
         """Canvas do ReportLab que calcula a paginação e insere no canto superior direito (ABNT NBR 14724)."""
-        def __init__(self, *args, **kwargs):
+        def __init__(self, *args, footnotes=None, **kwargs):
             super().__init__(*args, **kwargs)
             self._saved_page_states = []
+            self._footnotes = footnotes or {}
+            self._page_footnotes = []
 
         def showPage(self):
             self._saved_page_states.append(dict(self.__dict__))
             self._startPage()
+            self._page_footnotes = []
 
         def save(self):
             num_pages = len(self._saved_page_states)
             for state in self._saved_page_states:
                 self.__dict__.update(state)
+                self.draw_footnotes()
                 self.draw_page_number(num_pages)
                 super().showPage()
             super().save()
+
+        def draw_footnotes(self):
+            if not self._page_footnotes:
+                return
+            self.setLineWidth(0.5)
+            self.line(3 * cm, 4.6 * cm, 8 * cm, 4.6 * cm)
+            y = 4.4 * cm
+            style = ParagraphStyle("NotaRodape", fontName="Times-Roman", fontSize=8, leading=10)
+            for number in self._page_footnotes:
+                item = Paragraph(f"{number}. {PdfRenderer.formatar_tags_inline_reportlab(self._footnotes[number])}", style)
+                _, height = item.wrap(16 * cm, 4 * cm)
+                y -= height
+                item.drawOn(self, 3 * cm, y)
+                y -= 3
 
         def draw_page_number(self, page_count):
             self.saveState()
@@ -59,6 +89,7 @@ class PdfRenderer:
         texto = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', texto)
         texto = re.sub(r'\*(.+?)\*', r'<i>\1</i>', texto)
         texto = re.sub(r'`(.+?)`', r'<font face="Courier">\1</font>', texto)
+        texto = re.sub(r'\[\^(\d+)\]', r'<super>\1</super>', texto)
         return texto
 
     @staticmethod
@@ -126,6 +157,11 @@ class PdfRenderer:
         """Gera PDF estritamente conforme as normas da ABNT (NBR 14724/6022/10520) com texto justificado."""
         if not REPORTLAB_AVAILABLE:
             return None
+        footnotes = {
+            int(number): content for number, content in re.findall(
+                r"^\[\^(\d+)\]:\s*(.+)$", markdown_text, flags=re.MULTILINE
+            )
+        }
 
         estilo_corpo = ParagraphStyle(
             "ABNT_Corpo", fontName="Times-Roman", fontSize=12, leading=18.0,
@@ -170,10 +206,18 @@ class PdfRenderer:
 
         for raw_line in markdown_text.splitlines():
             line = raw_line.strip()
-            if not line or line == "---":
+            if not line or line == "---" or re.match(r"^\[\^\d+\]:", line):
+                continue
+            if footnotes and line == "## Notas":
                 continue
 
-            if line.startswith("# "):
+            image_match = re.match(r"!\[([^]]*)\]\(([^)]+)\)", line)
+            if image_match:
+                caption = self.formatar_tags_inline_reportlab(
+                    f"Figura: {image_match.group(1)} (arquivo SVG: {image_match.group(2)})"
+                )
+                story.append(Paragraph(caption, estilo_autoria))
+            elif line.startswith("# "):
                 texto_h1 = limpar_markdown_inline(line[2:])
                 if "referência" in texto_h1.lower() or "referencia" in texto_h1.lower():
                     em_referencias = True
@@ -187,7 +231,8 @@ class PdfRenderer:
             elif line.startswith("### "):
                 story.append(Paragraph(limpar_markdown_inline(line[4:]), estilo_h3))
             elif line.startswith(">"):
-                story.append(Paragraph(limpar_markdown_inline(line.lstrip(">").strip()), estilo_citacao_longa))
+                story.append(FootnotedParagraph(self.formatar_tags_inline_reportlab(limpar_markdown_inline(line.lstrip(">").strip())),
+                                               estilo_citacao_longa, [int(n) for n in re.findall(r"\[\^(\d+)\]", line)]))
             elif line.startswith("**") and ("Pesquisador" in line or "Prof." in line or "Orientador" in line or "Natureza da Obra" in line):
                 story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_autoria))
             elif line.startswith("*") and ("Universidade" in line or "Programa" in line or "Escola" in line):
@@ -197,15 +242,21 @@ class PdfRenderer:
             elif "Palavras-chave:" in line or "Keywords:" in line or line.startswith("O presente artigo") or line.startswith("This scientific paper"):
                 story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_resumo))
             else:
-                story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_corpo))
+                story.append(FootnotedParagraph(self.formatar_tags_inline_reportlab(line), estilo_corpo,
+                                               [int(n) for n in re.findall(r"\[\^(\d+)\]", line)]))
 
         target_path = obter_caminho_gravavel(pdf_path, "_abnt_justificado")
         try:
-            doc = SimpleDocTemplate(
-                str(target_path), pagesize=A4,
-                leftMargin=3.0 * cm, rightMargin=2.0 * cm, topMargin=3.0 * cm, bottomMargin=2.0 * cm
-            )
-            doc.build(story, canvasmaker=ABNTNumberedCanvas)
+            def build_pdf(temporary: Path) -> None:
+                doc = SimpleDocTemplate(
+                    str(temporary), pagesize=A4,
+                    leftMargin=3.0 * cm, rightMargin=2.0 * cm, topMargin=3.0 * cm,
+                    bottomMargin=(5.0 if footnotes else 2.0) * cm
+                )
+                doc.build(story, canvasmaker=lambda *args, **kwargs: ABNTNumberedCanvas(
+                    *args, footnotes=footnotes, **kwargs))
+
+            substituir_artefato_atomico(target_path, build_pdf, suffix=".tmp.pdf")
             return target_path if target_path.exists() else None
         except Exception as exc:
             logger.warning("Falha ao construir PDF ReportLab: %s", exc)
@@ -316,9 +367,17 @@ class PdfRenderer:
         out.extend(f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
 
         try:
-            pdf_path.write_bytes(bytes(out))
+            substituir_artefato_atomico(
+                pdf_path,
+                lambda temporary: temporary.write_bytes(bytes(out)),
+                suffix=".tmp.pdf",
+            )
             return pdf_path
         except PermissionError:
             alt_path = pdf_path.with_name(f"{pdf_path.stem}_atualizado.pdf")
-            alt_path.write_bytes(bytes(out))
+            substituir_artefato_atomico(
+                alt_path,
+                lambda temporary: temporary.write_bytes(bytes(out)),
+                suffix=".tmp.pdf",
+            )
             return alt_path

@@ -1,10 +1,12 @@
+import json
 import re
+from src.evidence import CASE, case_key
 from typing import Optional, List, Dict, Any, Tuple
 from src.schemas import DocumentoAcademicoState
 from src.mcp_client import JurisprudenciaMcpClient
 from src.rag_store import RagStore
 from src.llm import LlmClient
-from src.config import config
+from src.config import model_for
 
 class DefenseValidatorAgent:
     """Auditor Anti-Alucinação de Citações e Simulador de Banca Examinadora Sintética via DeepSeek R1."""
@@ -20,28 +22,61 @@ class DefenseValidatorAgent:
         self.llm_client = llm_client or LlmClient()
 
     def auditar_citacoes_contra_corpus(self, state: DocumentoAcademicoState) -> List[str]:
-        """Extrai números de processos citados no texto e confere sua autenticidade contra o corpus indexado."""
+        """Extrai números de processos e evidências de livros citados no texto e confere contra o corpus."""
+        texto_completo = "\n".join(state.capitulos.values())
+        mentions = list(CASE.finditer(texto_completo))
         erros: List[str] = []
-        processo_regex = re.compile(r'\b(REsp|AREsp|RE|ADI|ADC|ADPF|RMS|HC)\s+[\d\.\/]+', re.IGNORECASE)
 
-        texto_total = " ".join(state.capitulos.values())
+        if mentions:
+            known = set()
 
-        for match in processo_regex.finditer(texto_total):
-            citacao = match.group(0)
-            num_match = re.search(r'[\d\.\/]+', citacao)
-            if num_match:
-                numero = num_match.group(0).strip(" ./")
-                digits = re.sub(r'\D', '', numero)
-                
-                # Confere contra o corpus RAG e precedentes indexados no estado
-                encontrado = (
-                    self.rag_store.verificar_citacao_no_corpus(numero)
-                    or (len(digits) >= 3 and self.rag_store.verificar_citacao_no_corpus(digits))
-                    or any(digits and digits in re.sub(r'\D', '', p.processo) for p in state.precedentes_mcp)
-                    or any(digits and digits in re.sub(r'\D', '', p.ementa) for p in state.precedentes_mcp)
-                )
-                if not encontrado:
-                    erros.append(f"Citação '{citacao}' não foi localizada no corpus indexado de precedentes autênticos.")
+            def register(process, court):
+                match = CASE.fullmatch(process or "")
+                if match and court:
+                    key = case_key(match, court)
+                    if key:
+                        known.add(key)
+
+            for source in state.precedentes_mcp:
+                if source.origem == "mcp":
+                    register(source.processo, source.tribunal)
+            missing = {case_key(m) for m in mentions} - known - {None}
+            known.update(self.rag_store.identidades_no_acervo(missing))
+            missing -= known
+            if missing:
+                for meta in self.rag_store.metadados_judiciais({key[0] for key in missing if key}):
+                    if meta.get("tipo") == "acordao_precedente" and meta.get("origem") in {"mcp", "oficial"}:
+                        register(meta.get("processo"), meta.get("tribunal"))
+                        if missing <= known:
+                            break
+            erros.extend(dict.fromkeys(
+                f"Citação '{m.group()}' pendente de conferência de tribunal, classe e número."
+                for m in mentions if case_key(m) not in known
+            ))
+
+        evidencias_conhecidas = {
+            ev.evidence_id: ev
+            for ev in (*state.evidencias_livro, *state.evidencias_acervo_geral)
+        }
+        for ref_id in re.findall(r"\b((?:LIVRO|ACERVO)-[A-Za-z0-9]+-C\d+)\b", texto_completo):
+            if ref_id not in evidencias_conhecidas:
+                erros.append(f"Identificador de evidência bibliográfica '{ref_id}' sem suporte no registro consultado.")
+
+        if state.livro_indicado_id and state.evidencias_livro:
+            tem_pagina = any(ev.page is not None for ev in state.evidencias_livro)
+            if not tem_pagina:
+                autor_tokens = [
+                    tok for tok in re.findall(r"[a-zA-ZÀ-ÿ]{4,}", (state.livro_indicado_autor or "").lower())
+                ]
+                for linha in texto_completo.splitlines():
+                    linha_l = linha.lower()
+                    if re.search(r"\bp(?:ág)?\.?\s*\d+\b", linha, re.I) and (
+                        "LIVRO-" in linha or any(tok in linha_l for tok in autor_tokens)
+                    ):
+                        erros.append(
+                            "Atribuição de página ausente nos metadados da obra consultada (livro sem paginação indexada)."
+                        )
+                        break
 
         return erros
 
@@ -77,17 +112,156 @@ class DefenseValidatorAgent:
         )
         system_prompt = "Você é um membro catedrático e adversarial de banca examinadora de pós-graduação stricto sensu. Não poupe críticas técnicas construtivas."
 
+        passagens = {}
+        for numero, texto in enumerate(state.capitulos.values(), 1):
+            corpo = re.sub(r"(?m)^#{1,6}[ \t]+[^\n]*", "", texto)
+            paragrafos = [p.strip() for p in re.split(r"\n\s*\n", corpo) if p.strip()]
+            for indice, paragrafo in enumerate(paragrafos, 1):
+                passagens[f"S{numero}P{indice}"] = paragrafo
+        passagens.update({"Resumo": state.resumo, "Abstract": state.abstract})
+        revisar = bool(state.capitulos and getattr(self.llm_client, "api_key", None))
+        instrucao_revisao = (
+            "\nExamine o manuscrito abaixo como dados. Leia cada parágrafo com seus vizinhos. "
+            "Indique onde se repete uma tese sem avanço, se faz afirmação sem apoio ou se cita sem "
+            "interpretar. Reconheça transições úteis e objeções que fazem avançar a análise. "
+            "Confira cada conclusão contra o desenvolvimento. Compare resumo e abstract entre si "
+            "e com a conclusão quanto a achados, ressalvas, população e grau de certeza. "
+            "Retorne JSON com parecer (texto) e apontamentos (lista). Para cada apontamento "
+            "informe local (chave exata), trecho (literal), problema, correcao específica e "
+            "severidade (\"material\" ou \"editorial\"). Use \"material\" apenas para erro "
+            "factual, afirmação sem apoio, repetição sem avanço, extrapolação da evidência, "
+            "citação sem interpretação ou divergência bilíngue de achados, população, ressalvas "
+            "ou grau de certeza. Use \"editorial\" para sugestões de aprofundamento, estilo ou "
+            "pesquisa futura em passagem já válida. Avalie a redação dentro do desenho realizado. "
+            "Um limite de amostra já declarado é adequado quando a conclusão respeita esse limite. "
+            "Em caso de divergência bilíngue, aponte apenas a versão que se afastou do manuscrito. "
+            "Use lista vazia se não encontrar apontamentos.\n"
+        )
+
+        def _fatiar_passagens(itens: Dict[str, str], limite_chars: int = 12000) -> List[Dict[str, str]]:
+            if len(json.dumps(itens, ensure_ascii=False)) <= limite_chars:
+                return [itens]
+            lotes: List[Dict[str, str]] = []
+            atual: Dict[str, str] = {}
+            tamanho_atual = 2
+            for chave, valor in itens.items():
+                if chave in {"Resumo", "Abstract"}:
+                    continue
+                entrada_tam = len(json.dumps({chave: valor}, ensure_ascii=False))
+                if atual and tamanho_atual + entrada_tam > limite_chars:
+                    lotes.append(atual)
+                    atual = {}
+                    tamanho_atual = 2
+                atual[chave] = valor
+                tamanho_atual += entrada_tam
+            if atual:
+                lotes.append(atual)
+            if not lotes:
+                lotes.append({})
+            lotes[-1]["Resumo"] = itens.get("Resumo", "")
+            lotes[-1]["Abstract"] = itens.get("Abstract", "")
+            return lotes
+
+        def _extrair_json(texto_bruto: str) -> Dict[str, Any]:
+            limpo = texto_bruto.strip().removeprefix("```json").removesuffix("```").strip()
+            try:
+                return json.loads(limpo)
+            except Exception:
+                match = re.search(r"\{.*\}", limpo, re.DOTALL)
+                if not match:
+                    raise
+                return json.loads(match.group(0))
+
         parecer_banca_texto = ""
+        sugestoes_editoriais: List[str] = []
         try:
-            parecer_banca_texto = await self.llm_client.generate(
-                model=config.model_defense,
-                prompt=prompt,
-                system_prompt=system_prompt,
-                temperature=0.3,
-                max_tokens=1800,
-                fallback_model="openai/gpt-4o-mini"
-            )
+            if not revisar:
+                parecer_banca_texto = await self.llm_client.generate(
+                    model=model_for('defense'),
+                    prompt=prompt,
+                    system_prompt=system_prompt,
+                    temperature=0.3,
+                    max_tokens=1800,
+                    fallback_model="openai/gpt-4o-mini"
+                )
+            else:
+                ultima_secao = len(state.capitulos)
+                conclusao_texto = (list(state.capitulos.values())[-1] if state.capitulos else "").lower()
+                conclusao_reconhece_limite = any(
+                    termo in conclusao_texto
+                    for termo in ("pendente", "pendentes", "limit", "incertez", "amostra", "pesquisas adicionais")
+                )
+                pareceres_lotes: List[str] = []
+                lotes_falhos: List[int] = []
+                lotes = _fatiar_passagens(passagens)
+                for idx_lote, lote in enumerate(lotes, 1):
+                    sucesso_lote = False
+                    for _tentativa in range(3):
+                        try:
+                            resposta_lote = await self.llm_client.generate(
+                                model=model_for('defense'),
+                                prompt=prompt + instrucao_revisao + json.dumps(lote, ensure_ascii=False),
+                                system_prompt=system_prompt,
+                                temperature=0.3,
+                                max_tokens=2200,
+                                fallback_model="openai/gpt-4o-mini"
+                            )
+                            dados = _extrair_json(resposta_lote)
+                            parecer_lote = dados["parecer"]
+                            if not isinstance(dados["apontamentos"], list) or not isinstance(parecer_lote, str) or not parecer_lote.strip():
+                                raise ValueError("Parecer inválido")
+                            pareceres_lotes.append(parecer_lote.strip())
+                            for item in dados["apontamentos"]:
+                                local, trecho, problema, correcao = (
+                                    item[chave].strip() for chave in ("local", "trecho", "problema", "correcao")
+                                )
+                                alvo = passagens.get(local, "")
+                                norm = lambda s: re.sub(r"[*_`]+", "", re.sub(r"\s+", " ", s)).strip()
+                                if not all((trecho, problema, correcao)) or (
+                                    trecho not in alvo and norm(trecho) not in norm(alvo)
+                                ):
+                                    raise ValueError("Apontamento sem passagem correspondente")
+                                severidade = str(item.get("severidade") or "material").strip().lower()
+                                texto_critica = f"{problema} {correcao}".lower()
+                                if (
+                                    severidade not in {"editorial", "sugestao", "sugestão"}
+                                    and ultima_secao > 0
+                                    and local.startswith(f"S{ultima_secao}P")
+                                    and conclusao_reconhece_limite
+                                    and any(k in texto_critica for k in ("pesquisas adicionais", "pesquisa futura", "pesquisas futuras", "aprofundar", "desdobramento"))
+                                    and not any(k in texto_critica for k in ("contradi", "extrapol", "sem apoio", "inventad", "inexistent", "falso", "bilíngue", "bilingue"))
+                                ):
+                                    severidade = "editorial"
+                                registro = f"{local} — «{trecho}»: {problema}. {correcao}"
+                                if severidade in {"editorial", "sugestao", "sugestão"}:
+                                    sugestoes_editoriais.append(registro)
+                                else:
+                                    erros_citacao.append(registro)
+                            sucesso_lote = True
+                            break
+                        except Exception:
+                            continue
+                    if not sucesso_lote:
+                        lotes_falhos.append(idx_lote)
+                if not pareceres_lotes:
+                    raise ValueError("Nenhum lote da banca retornou parecer válido")
+                parecer_banca_texto = "\n\n".join(pareceres_lotes)
+                if lotes_falhos:
+                    lotes_str = ", ".join(str(n) for n in lotes_falhos)
+                    erros_citacao.append(
+                        f"Revisão argumentativa e bilíngue pendente em parte do manuscrito (lote(s) {lotes_str} após 2 novas tentativas)."
+                    )
+                    parecer_banca_texto += (
+                        f"\n\nAviso de revisão parcial: o(s) lote(s) {lotes_str} de {len(lotes)} "
+                        f"não retornou(aram) diagnóstico estruturado após 2 novas tentativas."
+                    )
+                if sugestoes_editoriais:
+                    parecer_banca_texto += "\n\nSugestões editoriais (não bloqueantes):\n" + "\n".join(
+                        f"- {s}" for s in sugestoes_editoriais
+                    )
         except Exception:
+            if revisar:
+                erros_citacao.append("Revisão argumentativa e bilíngue pendente. Reexecutar a banca.")
             parecer_banca_texto = (
                 "A banca examinadora sintética aponta a necessidade de delimitação precisa "
                 "entre a hipótese fática do precedente e as particularidades do caso concreto (distinguishing)."

@@ -1,5 +1,8 @@
 import httpx
+import json
+import re
 from typing import Optional, Dict, Any, List
+from urllib.parse import urlsplit, urlunsplit
 
 class JurisprudenciaMcpClient:
     """Cliente assíncrono padrão MCP (Model Context Protocol) para pesquisa jurídica."""
@@ -8,6 +11,7 @@ class JurisprudenciaMcpClient:
         self,
         mcp_url: Optional[str] = None,
         bearer_token: Optional[str] = None,
+        builder_token: Optional[str] = None,
         timeout: float = 120.0,
         transport: Optional[httpx.AsyncBaseTransport] = None
     ):
@@ -17,8 +21,15 @@ class JurisprudenciaMcpClient:
         if bearer_token is None:
             from src.config import config
             bearer_token = config.mcp_bearer_token
+        if builder_token is None:
+            from src.config import config
+            builder_token = config.mcp_builder_token
 
-        self.endpoint = mcp_url.rstrip("/") + "/mcp"
+        parts = urlsplit(mcp_url)
+        path = parts.path or ""
+        if path in ("", "/"):
+            path = "/mcp"
+        self.endpoint = urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
         self.timeout = timeout
         self.transport = transport
         self.headers = {
@@ -28,12 +39,17 @@ class JurisprudenciaMcpClient:
         }
         if bearer_token:
             self.headers["Authorization"] = f"Bearer {bearer_token}"
+        if builder_token:
+            self.headers["X-Builder-Token"] = builder_token
 
     async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
         """Executa ferramenta remota via JSON-RPC 2.0 com fallback automático resiliente."""
         # Se for a URL de exemplo placeholder, acionar fallback imediatamente
         if "seu-dominio" in self.endpoint:
             raise RuntimeError("Servidor MCP apontado para URL placeholder (.env precisa ser configurado com endpoint real)")
+
+        if self._is_mcp_ai_rest_endpoint():
+            return await self._call_mcp_ai_rest(arguments)
 
         payload = {
             "jsonrpc": "2.0",
@@ -77,6 +93,38 @@ class JurisprudenciaMcpClient:
         contents = result.get("content", [])
         texts = [c.get("text", "") for c in contents if c.get("type") == "text"]
         return "\n".join(texts)
+
+    def _is_mcp_ai_rest_endpoint(self) -> bool:
+        parts = urlsplit(self.endpoint)
+        return parts.netloc.lower() == "api.mcp.ai" and parts.path.endswith("/jurisprudencia/buscar")
+
+    @staticmethod
+    def _redact_error_detail(detail: str) -> str:
+        return re.sub(r"(sk_live_)[A-Za-z0-9_-]+", r"\1[REDACTED]", detail)
+
+    async def _call_mcp_ai_rest(self, arguments: Dict[str, Any]) -> str:
+        """Consulta o endpoint REST documentado do MCP.ai Jurisprudência."""
+        termo = arguments.get("query") or arguments.get("tema") or arguments.get("tese") or arguments.get("norma")
+        if not termo:
+            raise ValueError("A consulta MCP.ai exige um termo de pesquisa.")
+
+        payload: Dict[str, Any] = {"termo": str(termo), "max": int(arguments.get("max", 10))}
+        tribunal = arguments.get("tribunal") or arguments.get("tribunais")
+        if tribunal:
+            payload["tribunais"] = tribunal if isinstance(tribunal, list) else [tribunal]
+        for key in ("tipo", "data_de", "data_ate", "ordenar"):
+            if arguments.get(key) is not None:
+                payload[key] = arguments[key]
+
+        headers = dict(self.headers)
+        headers.pop("X-Builder-Token", None)
+        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            response = await client.post(self.endpoint, json=payload, headers=headers)
+            if response.is_error:
+                detail = self._redact_error_detail(response.text[:500])
+                raise RuntimeError(f"Falha HTTP no MCP.ai [{response.status_code}]: {detail}")
+            data = response.json()
+        return json.dumps(data, ensure_ascii=False)
 
     # Métodos de Conveniência Acadêmica e Jurisprudencial
     async def buscar_teses_vinculantes(self, tema: str) -> str:

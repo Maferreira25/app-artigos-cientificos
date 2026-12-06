@@ -1,0 +1,34 @@
+.advisor-label-row, .advisor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+#open-advisor { flex-shrink: 0; }
+#advisor {
+  margin: auto;
+  width: min(44rem, 95vw);
+  max-height: 92dvh;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+}
+#advisor[open] { display: flex; flex-direction: column; }
+#advisor::backdrop { background: rgba(15, 23, 42, .65); }
+#advisor h2 { font-size: 1.2rem; }
+.advisor-scroll { overflow: auto; padding: 1.25rem; overflow-wrap: anywhere; }
+#advisor dt { font-weight: 700; margin-top: .7rem; }
+#advisor dl { margin-bottom: 1rem; }
+#advisor-log p, #advisor-preview {
+  white-space: pre-line;
+  padding: .8rem 1rem;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  margin-top: .75rem;
+}
+#advisor-log .student { background: var(--primary-tint); margin-left: 1.5rem; }
+#advisor-form { border-top: 1px solid var(--border); padding: .8rem 1.25rem; }
+.advisor-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: .4rem; }
+#advisor-status { margin-right: auto; font-size: .85rem; }
+#advisor-preview button { margin-top: .75rem; }

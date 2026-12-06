@@ -1,6 +1,25 @@
+import json
+
 import pytest
 import httpx
 from src.llm import LlmClient
+from src.llm import usage_reporter
+
+
+@pytest.mark.asyncio
+async def test_usage_reports_returned_model_and_tokens_without_document_text():
+    def handler(request):
+        return httpx.Response(200,json={"model":"actual","usage":{"total_tokens":12},
+                              "choices":[{"message":{"content":"ok"}}]})
+    calls = []
+    token = usage_reporter.set(calls.append)
+    try:
+        client = LlmClient(api_key="test", provider="openrouter", transport=httpx.MockTransport(handler))
+        await client.generate("requested", "Conteúdo reservado")
+    finally:
+        usage_reporter.reset(token)
+    assert calls[0]["model"] == "actual" and calls[0]["tokens"] == 12
+    assert calls[0]["seconds"] >= 0 and "reservado" not in str(calls)
 
 @pytest.mark.asyncio
 async def test_llm_client_mock():
@@ -112,3 +131,26 @@ async def test_llm_client_fallback_model_retry():
     )
     assert "Resposta bem-sucedida do modelo fallback." in resp
     assert tentativas == ["openai/gpt-6-astra", "google/gemini-4-argon"]
+
+
+@pytest.mark.asyncio
+async def test_llm_client_gemini_compatibilidade():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models/gemini-test:generateContent")
+        assert request.url.params["key"] == "AIza-test"
+        body = json.loads(request.content)
+        assert body["contents"][0]["parts"][0]["text"] == "Responda OK"
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "OK"}]}}]},
+        )
+
+    transport = httpx.MockTransport(handler)
+    client = LlmClient(
+        api_key="AIza-test",
+        provider="gemini",
+        base_url="https://gemini.test/v1beta",
+        transport=transport,
+    )
+    result = await client.generate("gemini-test", "Responda OK", max_tokens=8)
+    assert result == "OK"
