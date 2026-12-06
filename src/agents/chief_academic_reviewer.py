@@ -280,8 +280,8 @@ class ChiefAcademicReviewer:
                 fidelidade_metodologica=round(max(40.0, base - 1.0), 2),
             )
             diag = (
-                f"Gate 5 avaliado proporcionalmente ({len(state.capitulos)} seções; "
-                f"graves={graves}, médios={medios}, leves={leves}). "
+                f"Avaliação proporcional ao tamanho do artigo ({len(state.capitulos)} seções; "
+                f"{graves} ponto(s) grave(s), {medios} médio(s), {leves} leve(s)). "
                 + "\n".join(audit_erros)
             )
         else:

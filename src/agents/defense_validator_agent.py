@@ -249,10 +249,10 @@ class DefenseValidatorAgent:
                 if lotes_falhos:
                     lotes_str = ", ".join(str(n) for n in lotes_falhos)
                     erros_citacao.append(
-                        f"Revisão argumentativa e bilíngue pendente em parte do manuscrito (lote(s) {lotes_str} após 2 novas tentativas)."
+                        f"Revisão argumentativa e bilíngue pendente em parte do manuscrito (parte(s) {lotes_str} após 2 novas tentativas)."
                     )
                     parecer_banca_texto += (
-                        f"\n\nAviso de revisão parcial: o(s) lote(s) {lotes_str} de {len(lotes)} "
+                        f"\n\nAviso de revisão parcial: a(s) parte(s) {lotes_str} de {len(lotes)} "
                         f"não retornou(aram) diagnóstico estruturado após 2 novas tentativas."
                     )
                 if sugestoes_editoriais:
@@ -268,9 +268,9 @@ class DefenseValidatorAgent:
             )
 
         parecer_banca = (
-            f"### Relatório da Banca Examinadora Sintética (DeepSeek R1 / MCP)\n\n"
-            f"1. **Rigor e Anti-Alucinação:** {len(erros_citacao)} inconsistências de citação detectadas.\n\n"
-            f"2. **Avaliação Crítica Adversarial da Banca:**\n"
+            f"### Parecer da Banca Examinadora\n\n"
+            f"1. **Conferência de Citações e Coerência:** {len(erros_citacao)} ponto(s) de atenção identificado(s).\n\n"
+            f"2. **Avaliação Crítica da Banca:**\n"
             f"{parecer_banca_texto}\n"
         )
 

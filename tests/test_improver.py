@@ -184,5 +184,39 @@ def test_improver_classifica_dados_externos_sem_bloquear_coerencia():
     assert len(crit) == 1 and "Divergência bilíngue" in crit[0]
 
 
+@pytest.mark.asyncio
+async def test_improver_refines_hypothesis_and_enforces_critical_citation_analysis(tmp_path):
+    from src.rag_store import RagStore
+
+    class FakeLlm:
+        api_key = "test"
+        prompts = []
+
+        async def generate(self, prompt: str, **kwargs) -> str:
+            self.prompts.append(prompt)
+            if "Reescreva e aprofunde a hipótese de pesquisa" in prompt:
+                return "A ausência de critérios objetivos de motivação exauriente (art. 489, § 1º, CPC) e de contraditório diferido gera dispersão decisória verificável."
+            return "A análise crítica da jurisprudência evidencia que a ratio decidendi exige motivação concreta e limites proporcionais. " * 3
+
+    llm = FakeLlm()
+    improver = AcademicPaperImprover(
+        llm_client=llm,
+        rag_store=RagStore(storage_dir=tmp_path / "corpus"),
+    )
+    state = DocumentoAcademicoState(
+        problema_pesquisa="Como evitar dispersão decisória nas medidas protetivas?",
+        hipotese="Faltam parâmetros dogmáticos estritos na aplicação das medidas.",
+        capitulos={"1. Introdução": "Texto introdutório suficientemente longo para revisão pela banca examinadora. " * 3},
+    )
+    criticas = [
+        "S1P1 — «Texto introdutório»: Hipótese vaga por não delimitar parâmetros dogmáticos.",
+    ]
+    alterou = await improver._corrigir_apontamentos_banca(state, criticas, lambda *a: None)
+    assert alterou is True
+    assert "art. 489, § 1º, CPC" in state.hipotese
+    assert any("analise criticamente cada citação" in p and "art. 489, § 1º, CPC" in p for p in llm.prompts)
+
+
+
 
 

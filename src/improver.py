@@ -167,9 +167,10 @@ class AcademicPaperImprover:
                 f"1. Aprofunde a confrontação dialética entre posições doutrinárias antagônicas.\n"
                 f"2. Aborde expressamente as técnicas de superação (overruling) e distinção (distinguishing).\n"
                 f"3. PROIBIDO inventar ou completar de memória números de processos, acórdãos ou súmulas (REsp, AREsp, HC, RE, ADI, ADC, ADPF), bem como estatísticas, percentuais ou pesquisas empíricas (ex.: CNJ, Ipea, FBSP, IBCCrim). Só cite julgados ou números cujo registro exato conste nas fontes originais ou nos PRECEDENTES AUTÊNTICOS acima.\n"
-                f"4. Mantenha tom sóbrio, erudito e culto, eliminando qualquer clichê ou estilo genérico de IA.\n"
-                f"5. Redija EXCLUSIVAMENTE em prosa dissertativa contínua, sem listas com marcadores ou tópicos.\n"
-                f"6. Retorne a seção em Markdown completo e polido."
+                f"4. Toda citação a autor, obra ou precedente já presente no texto deve ser seguida de análise crítica (explicando a ratio, implicações práticas e limites dogmáticos/constitucionais, nunca apenas como argumento de autoridade).\n"
+                f"5. Mantenha tom sóbrio, erudito e culto, eliminando qualquer clichê ou estilo genérico de IA.\n"
+                f"6. Redija EXCLUSIVAMENTE em prosa dissertativa contínua, sem listas com marcadores ou tópicos.\n"
+                f"7. Retorne a seção em Markdown completo e polido."
             )
             system_prompt = "Você é o Redator Acadêmico Cirúrgico de Doutorado. Escreva com densidade conceitual e precisão terminológica."
 
@@ -330,6 +331,8 @@ class AcademicPaperImprover:
                 reescreveu = await self._corrigir_apontamentos_banca(state, criticas_banca, _notify)
                 if not reescreveu:
                     break
+                p_g1 = self.reviewer.avaliar_gate_1_epistemico(state)
+                state.pareceres_gates[GateAvaliadoEnum.GATE_1_EPISTEMICO.value] = p_g1
                 p_g4 = self.reviewer.avaliar_gate_4_redacao_seccional(state)
                 state.pareceres_gates[GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value] = p_g4
                 _notify(GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL.value, "DONE" if p_g4.autorizacao_avanco else "FAILED", p_g4.diagnostico_critico, p_g4)
@@ -400,28 +403,38 @@ class AcademicPaperImprover:
             if config.export_validation_strict and export_validation["status"] == "REPROVADO":
                 raise RuntimeError("Falha na validacao estrita da exportacao PDF.")
 
-        # Salvar Dossiê da Banca Examinadora
+        # Salvar Dossiê da Banca Examinadora em linguagem simples e acessível
         dossie_path = config.output_dir / f"Dossie_Banca_Doutorado_{md_path.stem}.md"
         cases = "\n".join(f"- {p.tribunal} · {p.processo}" for p in state.precedentes_mcp)
+        parecer_acessivel = re.sub(
+            r"\bS(\d+)P(\d+)\b",
+            r"Seção \1, parágrafo \2",
+            parecer_banca_final,
+        )
+        resumo_banca = re.sub(
+            r"\bS(\d+)P(\d+)\b",
+            r"Seção \1, parágrafo \2",
+            p_g5.diagnostico_critico.splitlines()[0],
+        )
         dossie_content = (
-            f"# Dossiê de Homologação em Banca Examinadora de Doutorado\n\n"
+            f"# Dossiê de Revisão Acadêmica\n\n"
             f"**Obra Avaliada:** {state.titulo}\n"
             f"**Tema:** {state.tema}\n"
             f"**Arquivo de Origem:** {caminho_arquivo}\n\n"
             f"---\n\n"
-            f"## 1. Evolução de Notas (Threshold: {self.threshold}/100)\n"
-            f"- **Score Médio Inicial (Pré-intervenção):** {score_inicial_medio:.2f}/100\n"
-            f"- **Score Médio Final (Pós-intervenção):** {score_final_medio:.2f}/100\n"
-            f"- **Inconsistências de Citação Sanadas:** {len(erros_citacao_iniciais)} -> {len(avisos_citacoes)}\n"
-            f"- **Recomendações de Dados Externos (Autora):** {len(avisos_dados_externos)}\n"
-            f"- **Avaliação Gate 5 (Proporcional por Seções e Peso):** {p_g5.score_global:.2f}/100 — {p_g5.diagnostico_critico.splitlines()[0]}\n"
-            f"- **Status de Homologação:** {'APROVADO PELA BANCA COM LOUVOR' if p_g6.autorizacao_avanco else 'RESSALVAS PENDENTES'}\n\n"
+            f"## 1. Evolução das Notas (Nota mínima para aprovação: {self.threshold}/100)\n"
+            f"- **Nota Inicial (Antes da revisão):** {score_inicial_medio:.2f}/100\n"
+            f"- **Nota Final (Após a revisão):** {score_final_medio:.2f}/100\n"
+            f"- **Citações de processos para conferência:** {len(erros_citacao_iniciais)} inicial(is) -> {len(avisos_citacoes)} pendente(s)\n"
+            f"- **Recomendações de dados e fontes externas (Autora):** {len(avisos_dados_externos)}\n"
+            f"- **Avaliação da Banca:** {p_g5.score_global:.2f}/100 — {resumo_banca}\n"
+            f"- **Situação Final:** {'APROVADO PARA ENTREGA' if p_g6.autorizacao_avanco else 'PENDENTE DE AJUSTES DA AUTORA'}\n\n"
             f"---\n\n"
-            f"## 2. Parecer Detalhado da Banca Examinadora Sintética\n"
-            f"{parecer_banca_final}\n\n"
+            f"## 2. Parecer Detalhado da Banca\n"
+            f"{parecer_acessivel}\n\n"
             f"---\n\n"
-            f"## 3. Precedentes Oficiais Integrados via JurisprudênciaIA MCP\n"
-            f"{cases or 'Nenhum processo identificado na resposta da pesquisa.'}\n"
+            f"## 3. Precedentes Oficiais Consultados\n"
+            f"{cases or 'Nenhum processo identificado na pesquisa oficial.'}\n"
         )
         dossie_path.write_text(dossie_content, encoding="utf-8")
         dossie_pdf_path = self.exporter.compilar_pdf(dossie_path) if gerar_pdf else None
@@ -488,11 +501,44 @@ class AcademicPaperImprover:
 
         alterou = False
         system_prompt = "Você é o Redator Acadêmico Cirúrgico de Doutorado. Corrija exatamente os pontos indicados sem inventar precedentes."
+
+        criticas_hipotese = [
+            c for c in criticas_banca
+            if any(k in c.lower() for k in ("hipótese", "hipotese", "parâmetros dogmáticos", "parametros dogmaticos", "vagueza"))
+        ]
+        if criticas_hipotese and state.hipotese:
+            notify("GATE_1_EPISTEMICO", "RUNNING", "Aprofundando e delimitando a hipótese central com base na banca...")
+            try:
+                nova_hipotese = sanitizar_texto_academico(
+                    await self.llm_client.generate(
+                        model=model_for('supervisor'),
+                        prompt=(
+                            "Reescreva e aprofunde a hipótese de pesquisa abaixo para torná-la dogmática, precisa e refutável, "
+                            "explicitando os parâmetros jurídicos concretos e sanando as críticas da banca sem inventar dados externos.\n\n"
+                            f"Problema de pesquisa: {state.problema_pesquisa}\n"
+                            f"Hipótese atual: {state.hipotese}\n"
+                            "Críticas da banca:\n" + "\n".join(f"- {c}" for c in criticas_hipotese)
+                            + "\n\nRetorne apenas o texto da hipótese aprimorada em 1 parágrafo."
+                        ),
+                        system_prompt=system_prompt,
+                        temperature=0.2,
+                        max_tokens=500,
+                        fallback_model="openai/gpt-4o-mini",
+                    )
+                )
+                if len(nova_hipotese.strip()) >= 50:
+                    state.hipotese = nova_hipotese.strip()
+                    alterou = True
+            except Exception as exc:
+                logger.warning("Falha no aprofundamento pós-banca da hipótese: %s", exc)
+
         for secao, apontamentos in por_secao.items():
             notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", f"Corrigindo apontamentos da banca em '{secao}'...")
             prompt = (
                 f"Reescreva a seção abaixo sanando estritamente os apontamentos da banca examinadora.\n"
                 f"Regras obrigatórias: mantenha prosa dissertativa contínua sem listas ou marcadores, "
+                f"analise criticamente cada citação ou precedente já presente no texto (ratio, implicações e limites, sem citar apenas por autoridade), "
+                f"alinhe-se à hipótese atual ({state.hipotese[:400]}), "
                 f"não invente números de processos nem estatísticas e preserve a coerência com o restante do artigo.\n\n"
                 f"Apontamentos da banca para esta seção:\n"
                 + "\n".join(f"- {a}" for a in apontamentos)
