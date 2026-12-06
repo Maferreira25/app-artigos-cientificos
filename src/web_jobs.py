@@ -533,6 +533,8 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
             )
             scores = [p.score_global for p in state.pareceres_gates.values()]
             score_medio = round(sum(scores) / len(scores), 2) if scores else 0.0
+            avisos_citacoes = relatorio.get("avisos_citacoes_humano", [])
+            avisos_dados_externos = relatorio.get("avisos_dados_externos_humano", [])
             titulo = state.titulo
             tema = state.tema
             status_geral = state.status_geral
@@ -725,6 +727,8 @@ async def executar_job_melhoria(
 
             diag_init = relatorio.get("diagnostico_inicial", {})
             res_final = relatorio.get("resultado_final", {})
+            avisos_citacoes = relatorio.get("avisos_citacoes_humano", [])
+            avisos_dados_externos = relatorio.get("avisos_dados_externos_humano", [])
             titulo = state.titulo
             tema = state.tema
             status_geral = state.status_geral
@@ -791,6 +795,8 @@ async def executar_job_melhoria(
             "intervencoes": intervencoes,
             "iteracoes_refinamento": iteracoes_refinamento,
             "export_validation": export_validation,
+            "avisos_citacoes_humano": locals().get("avisos_citacoes", []),
+            "avisos_dados_externos_humano": locals().get("avisos_dados_externos", []),
             "files": {
                 "md": md_path.name if md_path and md_path.exists() else None,
                 "docx": docx_path.name if docx_path and docx_path.exists() else None,

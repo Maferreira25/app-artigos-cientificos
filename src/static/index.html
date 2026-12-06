@@ -2667,8 +2667,10 @@
     const sourcesEl = document.getElementById("res-sources-summary");
     if (sourcesEl) {
       const pc = r.prestacao_contas_fontes;
+      const avisosCit = Array.isArray(r.avisos_citacoes_humano) ? r.avisos_citacoes_humano : [];
+      const avisosExt = Array.isArray(r.avisos_dados_externos_humano) ? r.avisos_dados_externos_humano : [];
+      let html = "";
       if (pc) {
-        let html = "";
         if (pc.livro_indicado) {
           const liv = pc.livro_indicado;
           html += `<div><strong>Obra indicada:</strong> ${escapeHtml(liv.titulo || liv.book_id)} (${escapeHtml(liv.autor || "")}) · Status: ${escapeHtml(liv.status_consulta || "")}</div>`;
@@ -2689,12 +2691,20 @@
             pc.fontes_web.slice(0, 6).map((w) => `<li>${escapeHtml(w.autores || "")} (${escapeHtml(w.ano || "s.d.")}) — ${escapeHtml(w.titulo || "")} [${escapeHtml(w.repositorio || "")}]</li>`).join("") +
             `</ul>`;
         }
-        sourcesEl.innerHTML = html;
-        sourcesEl.classList.toggle("hidden", !html);
-      } else {
-        sourcesEl.innerHTML = "";
-        sourcesEl.classList.add("hidden");
       }
+      if (avisosCit.length || avisosExt.length) {
+        html += `<div style="margin-top:.5rem; color:#92400e;"><strong>Pontos para conferência da autora:</strong></div>`;
+        if (avisosCit.length) {
+          html += `<div style="margin-top:.25rem;"><strong>Citações de processos (${avisosCit.length}):</strong></div><ul style="margin:.2rem 0 .4rem 1.1rem;">` +
+            avisosCit.map((a) => `<li>${escapeHtml(a)}</li>`).join("") + `</ul>`;
+        }
+        if (avisosExt.length) {
+          html += `<div style="margin-top:.25rem;"><strong>Dados e fontes externas recomendados (${avisosExt.length}):</strong></div><ul style="margin:.2rem 0 0 1.1rem;">` +
+            avisosExt.map((a) => `<li>${escapeHtml(a.replace(/\bS(\d+)P(\d+)\b/g, "Seção $1, parágrafo $2"))}</li>`).join("") + `</ul>`;
+        }
+      }
+      sourcesEl.innerHTML = html;
+      sourcesEl.classList.toggle("hidden", !html);
     }
     box.classList.remove("hidden");
   }

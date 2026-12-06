@@ -99,9 +99,12 @@ async def test_improver_removes_hardcoded_resp_when_mcp_returns_real_precedent(t
         encoding="utf-8",
     )
 
+    from src.llm import LlmClient
+
     improver = AcademicPaperImprover(
         mcp_client=FakeMcp(),
         rag_store=RagStore(storage_dir=tmp_path / "corpus"),
+        llm_client=LlmClient(api_key=""),
     )
     state, _rel = await improver.aprimorar_paper(paper, gerar_pdf=False, gerar_docx=False)
     processos = [p.processo for p in state.precedentes_mcp]
