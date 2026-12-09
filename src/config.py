@@ -47,12 +47,13 @@ class PipelineConfig:
     openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY", None)
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY", None)
     gemini_api_keys_raw: str = os.getenv("GEMINI_API_KEYS", "")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-4-carbon")
+    gemini_thinking_level: str = os.getenv("GEMINI_THINKING_LEVEL", "high")
     gemini_base_url: str = os.getenv(
         "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
     )
-    fallback_gpt_model: str = os.getenv("FALLBACK_GPT_MODEL", "openai/gpt-4o-mini")
-    fallback_deepseek_model: str = os.getenv("FALLBACK_DEEPSEEK_MODEL", "deepseek/deepseek-chat")
+    fallback_gpt_model: str = os.getenv("FALLBACK_GPT_MODEL", "openai/gpt-5.4")
+    fallback_deepseek_model: str = os.getenv("FALLBACK_DEEPSEEK_MODEL", "deepseek/deepseek-v4-pro")
 
     # Acervo RAG Remoto (Supabase Storage + Qdrant Cloud)
     supabase_url: str | None = os.getenv("SUPABASE_URL", None)
@@ -82,12 +83,12 @@ class PipelineConfig:
     export_validation_strict: bool = os.getenv("EXPORT_VALIDATION_STRICT", "false").lower() in ("1", "true", "yes")
 
     # Modelos por Papel Acadêmico (Quadro 2)
-    model_supervisor: str = os.getenv("MODEL_SUPERVISOR", "deepseek/deepseek-chat")
-    model_writer: str = os.getenv("MODEL_WRITER", "deepseek/deepseek-chat")
+    model_supervisor: str = os.getenv("MODEL_SUPERVISOR", "deepseek/deepseek-v4-pro")
+    model_writer: str = os.getenv("MODEL_WRITER", "deepseek/deepseek-v4-pro")
     model_research_advisor: str = os.getenv("MODEL_RESEARCH_ADVISOR", "anthropic/claude-sonnet-4.6")
-    model_literature: str = os.getenv("MODEL_LITERATURE", "deepseek/deepseek-chat")
-    model_methodology: str = os.getenv("MODEL_METHODOLOGY", "deepseek/deepseek-chat")
-    model_defense: str = os.getenv("MODEL_DEFENSE", "openai/gpt-4o-mini")
+    model_literature: str = os.getenv("MODEL_LITERATURE", "deepseek/deepseek-v4-pro")
+    model_methodology: str = os.getenv("MODEL_METHODOLOGY", "deepseek/deepseek-v4-pro")
+    model_defense: str = os.getenv("MODEL_DEFENSE", "openai/gpt-5.4")
 
     def ensure_directories(self) -> None:
         """Garante a existência de todos os diretórios locais de trabalho."""
@@ -140,6 +141,8 @@ class PipelineConfig:
             "FALLBACK_GPT_MODEL": "fallback_gpt_model",
             "FALLBACK_DEEPSEEK_MODEL": "fallback_deepseek_model",
             "LLM_PROVIDER": "llm_provider",
+            "GEMINI_MODEL": "gemini_model",
+            "GEMINI_THINKING_LEVEL": "gemini_thinking_level",
         }
         for env_key, valor in updates.items():
             os.environ[env_key] = valor

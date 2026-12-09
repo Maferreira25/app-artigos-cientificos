@@ -365,7 +365,7 @@ class SectionalWriterAgent:
             f"preservando estrutura de cabeçalhos, citações jurídicas e rigor terminológico:\n\n{texto_markdown}"
         )
         traduzido = await llm_client.generate(
-            model="deepseek/deepseek-chat",
+            model="deepseek/deepseek-v4-pro",
             prompt=prompt,
             system_prompt=f"Você é um tradutor jurídico acadêmico especializado em {destino}.",
             temperature=0.2,

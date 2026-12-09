@@ -36,7 +36,7 @@ async def test_llm_client_mock():
         return httpx.Response(200, json=payload)
 
     transport = httpx.MockTransport(handler)
-    client = LlmClient(api_key="sk-mock-key", transport=transport)
+    client = LlmClient(api_key="sk-mock-key", transport=transport, provider="openrouter")
 
     resp = await client.generate(
         model="anthropic/claude-fable-5.2",
@@ -70,7 +70,7 @@ async def test_llm_client_null_content_and_refusal():
         return httpx.Response(200, json=payload)
 
     transport = httpx.MockTransport(handler)
-    client = LlmClient(api_key="sk-mock-key", transport=transport)
+    client = LlmClient(api_key="sk-mock-key", transport=transport, provider="openrouter")
 
     resp = await client.generate(
         model="deepseek/deepseek-chat",
@@ -93,7 +93,7 @@ async def test_llm_client_strip_thinking_tags():
         return httpx.Response(200, json=payload)
 
     transport = httpx.MockTransport(handler)
-    client = LlmClient(api_key="sk-mock-key", transport=transport)
+    client = LlmClient(api_key="sk-mock-key", transport=transport, provider="openrouter")
 
     resp = await client.generate(
         model="deepseek/deepseek-r1-0528",
@@ -122,7 +122,7 @@ async def test_llm_client_fallback_model_retry():
             })
 
     transport = httpx.MockTransport(handler)
-    client = LlmClient(api_key="sk-mock-key", transport=transport)
+    client = LlmClient(api_key="sk-mock-key", transport=transport, provider="openrouter")
 
     resp = await client.generate(
         model="openai/gpt-6-astra",

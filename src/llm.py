@@ -166,13 +166,19 @@ class LlmClient:
         temperature: float,
         max_tokens: int,
     ) -> str:
+        target_model = (config.gemini_model or model) if "/" in model else model
+        gen_config: Dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": max_tokens,
+        }
+        thinking_level = (config.gemini_thinking_level or "").strip().upper()
+        if thinking_level and any(p in target_model for p in ("gemini-2.5", "gemini-3", "gemini-4")):
+            gen_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
+
         contents = [{"role": "user", "parts": [{"text": prompt}]}]
         payload: Dict[str, Any] = {
             "contents": contents,
-            "generationConfig": {
-                "temperature": temperature,
-                "maxOutputTokens": max_tokens,
-            },
+            "generationConfig": gen_config,
         }
         if system_prompt:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
@@ -183,7 +189,7 @@ class LlmClient:
                 if k not in chaves_gemini:
                     chaves_gemini.append(k)
 
-        endpoint = f"{self.base_url}/models/{model}:generateContent"
+        endpoint = f"{self.base_url}/models/{target_model}:generateContent"
         last_error: Exception | None = None
         for chave in chaves_gemini:
             for attempt in range(2):
@@ -203,7 +209,7 @@ class LlmClient:
                         content = "".join(part.get("text", "") for part in parts).strip()
                         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
                         if content:
-                            self.last_usage = {"model": data.get("modelVersion") or model,
+                            self.last_usage = {"model": data.get("modelVersion") or target_model,
                                                "tokens": (data.get("usageMetadata") or {}).get("totalTokenCount")}
                             return content
                         raise RuntimeError(f"Payload Gemini sem texto válido: {data}")
