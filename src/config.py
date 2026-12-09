@@ -87,7 +87,7 @@ class PipelineConfig:
     model_research_advisor: str = os.getenv("MODEL_RESEARCH_ADVISOR", "anthropic/claude-sonnet-4.6")
     model_literature: str = os.getenv("MODEL_LITERATURE", "deepseek/deepseek-chat")
     model_methodology: str = os.getenv("MODEL_METHODOLOGY", "deepseek/deepseek-chat")
-    model_defense: str = os.getenv("MODEL_DEFENSE", "deepseek/deepseek-chat")
+    model_defense: str = os.getenv("MODEL_DEFENSE", "openai/gpt-4o-mini")
 
     def ensure_directories(self) -> None:
         """Garante a existência de todos os diretórios locais de trabalho."""

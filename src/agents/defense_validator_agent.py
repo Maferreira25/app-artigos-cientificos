@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from src.evidence import CASE, case_key
@@ -191,58 +192,70 @@ class DefenseValidatorAgent:
                     termo in conclusao_texto
                     for termo in ("pendente", "pendentes", "limit", "incertez", "amostra", "pesquisas adicionais")
                 )
+                lotes = _fatiar_passagens(passagens)
+                sem = asyncio.Semaphore(3)
+
+                async def _avaliar_lote(idx_lote: int, lote: Dict[str, str]):
+                    async with sem:
+                        for _tentativa in range(3):
+                            try:
+                                resposta_lote = await self.llm_client.generate(
+                                    model=model_for('defense'),
+                                    prompt=prompt + instrucao_revisao + json.dumps(lote, ensure_ascii=False),
+                                    system_prompt=system_prompt,
+                                    temperature=0.3,
+                                    max_tokens=2200,
+                                    fallback_model="openai/gpt-4o-mini"
+                                )
+                                dados = _extrair_json(resposta_lote)
+                                parecer_lote = dados["parecer"]
+                                if not isinstance(dados["apontamentos"], list) or not isinstance(parecer_lote, str) or not parecer_lote.strip():
+                                    raise ValueError("Parecer inválido")
+                                erros_lote: List[str] = []
+                                sugestoes_lote: List[str] = []
+                                for item in dados["apontamentos"]:
+                                    local, trecho, problema, correcao = (
+                                        item[chave].strip() for chave in ("local", "trecho", "problema", "correcao")
+                                    )
+                                    alvo = passagens.get(local, "")
+                                    norm = lambda s: re.sub(r"[*_`]+", "", re.sub(r"\s+", " ", s)).strip()
+                                    if not all((trecho, problema, correcao)) or (
+                                        trecho not in alvo and norm(trecho) not in norm(alvo)
+                                    ):
+                                        raise ValueError("Apontamento sem passagem correspondente")
+                                    severidade = str(item.get("severidade") or "material").strip().lower()
+                                    texto_critica = f"{problema} {correcao}".lower()
+                                    if (
+                                        severidade not in {"editorial", "sugestao", "sugestão"}
+                                        and ultima_secao > 0
+                                        and local.startswith(f"S{ultima_secao}P")
+                                        and conclusao_reconhece_limite
+                                        and any(k in texto_critica for k in ("pesquisas adicionais", "pesquisa futura", "pesquisas futuras", "aprofundar", "desdobramento"))
+                                        and not any(k in texto_critica for k in ("contradi", "extrapol", "sem apoio", "inventad", "inexistent", "falso", "bilíngue", "bilingue"))
+                                    ):
+                                        severidade = "editorial"
+                                    registro = f"{local} — «{trecho}»: {problema}. {correcao}"
+                                    if severidade in {"editorial", "sugestao", "sugestão"}:
+                                        sugestoes_lote.append(registro)
+                                    else:
+                                        erros_lote.append(registro)
+                                return idx_lote, parecer_lote.strip(), erros_lote, sugestoes_lote
+                            except Exception:
+                                continue
+                    return idx_lote, None, [], []
+
+                resultados_lotes = await asyncio.gather(
+                    *(_avaliar_lote(idx, lote) for idx, lote in enumerate(lotes, 1))
+                )
                 pareceres_lotes: List[str] = []
                 lotes_falhos: List[int] = []
-                lotes = _fatiar_passagens(passagens)
-                for idx_lote, lote in enumerate(lotes, 1):
-                    sucesso_lote = False
-                    for _tentativa in range(3):
-                        try:
-                            resposta_lote = await self.llm_client.generate(
-                                model=model_for('defense'),
-                                prompt=prompt + instrucao_revisao + json.dumps(lote, ensure_ascii=False),
-                                system_prompt=system_prompt,
-                                temperature=0.3,
-                                max_tokens=2200,
-                                fallback_model="openai/gpt-4o-mini"
-                            )
-                            dados = _extrair_json(resposta_lote)
-                            parecer_lote = dados["parecer"]
-                            if not isinstance(dados["apontamentos"], list) or not isinstance(parecer_lote, str) or not parecer_lote.strip():
-                                raise ValueError("Parecer inválido")
-                            pareceres_lotes.append(parecer_lote.strip())
-                            for item in dados["apontamentos"]:
-                                local, trecho, problema, correcao = (
-                                    item[chave].strip() for chave in ("local", "trecho", "problema", "correcao")
-                                )
-                                alvo = passagens.get(local, "")
-                                norm = lambda s: re.sub(r"[*_`]+", "", re.sub(r"\s+", " ", s)).strip()
-                                if not all((trecho, problema, correcao)) or (
-                                    trecho not in alvo and norm(trecho) not in norm(alvo)
-                                ):
-                                    raise ValueError("Apontamento sem passagem correspondente")
-                                severidade = str(item.get("severidade") or "material").strip().lower()
-                                texto_critica = f"{problema} {correcao}".lower()
-                                if (
-                                    severidade not in {"editorial", "sugestao", "sugestão"}
-                                    and ultima_secao > 0
-                                    and local.startswith(f"S{ultima_secao}P")
-                                    and conclusao_reconhece_limite
-                                    and any(k in texto_critica for k in ("pesquisas adicionais", "pesquisa futura", "pesquisas futuras", "aprofundar", "desdobramento"))
-                                    and not any(k in texto_critica for k in ("contradi", "extrapol", "sem apoio", "inventad", "inexistent", "falso", "bilíngue", "bilingue"))
-                                ):
-                                    severidade = "editorial"
-                                registro = f"{local} — «{trecho}»: {problema}. {correcao}"
-                                if severidade in {"editorial", "sugestao", "sugestão"}:
-                                    sugestoes_editoriais.append(registro)
-                                else:
-                                    erros_citacao.append(registro)
-                            sucesso_lote = True
-                            break
-                        except Exception:
-                            continue
-                    if not sucesso_lote:
+                for idx_lote, parecer_lote, erros_lote, sugestoes_lote in sorted(resultados_lotes, key=lambda r: r[0]):
+                    if parecer_lote is None:
                         lotes_falhos.append(idx_lote)
+                        continue
+                    pareceres_lotes.append(parecer_lote)
+                    erros_citacao.extend(erros_lote)
+                    sugestoes_editoriais.extend(sugestoes_lote)
                 if not pareceres_lotes:
                     raise ValueError("Nenhum lote da banca retornou parecer válido")
                 parecer_banca_texto = "\n\n".join(pareceres_lotes)

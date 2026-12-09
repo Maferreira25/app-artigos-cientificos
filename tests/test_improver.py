@@ -217,6 +217,23 @@ async def test_improver_refines_hypothesis_and_enforces_critical_citation_analys
     assert any("analise criticamente cada citação" in p and "art. 489, § 1º, CPC" in p for p in llm.prompts)
 
 
+def test_improver_resumo_context_includes_all_sections_and_full_conclusion():
+    capitulos = {f"Seção {i}": ("Texto analítico intermediário. " * 40) for i in range(1, 15)}
+    capitulos["CONSIDERAÇÕES FINAIS"] = "Conclusão final integral com ressalva empírica específica."
+    capitulos["REFERÊNCIAS"] = "SILVA, 2024."
+    ctx = AcademicPaperImprover._montar_contexto_resumos(capitulos)
+    assert "Seção 14" in ctx
+    assert "Conclusão final integral com ressalva empírica específica." in ctx
+    assert "SILVA, 2024." not in ctx
+
+
+def test_defense_model_uses_distinct_family_from_writer():
+    from src.config import PipelineConfig
+    cfg = PipelineConfig()
+    assert cfg.model_defense.split("/")[0] != cfg.model_writer.split("/")[0]
+
+
+
 
 
 

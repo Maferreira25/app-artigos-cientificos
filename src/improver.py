@@ -247,9 +247,7 @@ class AcademicPaperImprover:
 
         # Garantir elementos pré-textuais normativos ABNT NBR 6022 (100 a 250 palavras)
         if len((state.resumo or "").split()) < 100 or len((state.abstract or "").split()) < 100:
-            amostra_secoes = "\n\n".join(
-                f"{k}\n{v[:900]}" for k, v in list(state.capitulos.items())[:8]
-            )
+            amostra_secoes = self._montar_contexto_resumos(state.capitulos)
             try:
                 resp_resumos = await self.llm_client.generate(
                     model=model_for('writer'),
@@ -576,7 +574,7 @@ class AcademicPaperImprover:
 
         if criticas_resumos:
             notify("GATE_4_REDACAO_SECCIONAL", "RUNNING", "Realinhando Resumo e Abstract aos apontamentos da banca...")
-            amostra = "\n\n".join(f"{k}\n{v[:800]}" for k, v in list(state.capitulos.items())[:8])
+            amostra = self._montar_contexto_resumos(state.capitulos)
             prompt_res = (
                 "Reescreva o resumo em português e o abstract em inglês alinhando-os estritamente ao manuscrito "
                 "e sanando as divergências apontadas pela banca. Cada um deve ter entre 120 e 220 palavras. "
@@ -604,3 +602,28 @@ class AcademicPaperImprover:
                 logger.warning("Falha no realinhamento pós-banca de resumo/abstract: %s", exc)
 
         return alterou
+
+    @staticmethod
+    def _montar_contexto_resumos(capitulos: Dict[str, str], limite_total: int = 24000) -> str:
+        """Monta contexto completo incluindo todas as seções e a conclusão integral."""
+        secoes = [
+            (k, v) for k, v in capitulos.items()
+            if k.strip().upper() not in {"REFERÊNCIAS", "REFERENCIAS"}
+        ]
+        if not secoes:
+            return ""
+        total_bruto = sum(len(k) + len(v) + 2 for k, v in secoes)
+        if total_bruto <= limite_total:
+            return "\n\n".join(f"{k}\n{v}" for k, v in secoes)
+
+        primeira_k, primeira_v = secoes[0]
+        ultima_k, ultima_v = secoes[-1]
+        fixos = (len(primeira_k) + len(primeira_v)) + (len(ultima_k) + len(ultima_v) if len(secoes) > 1 else 0)
+        meio = secoes[1:-1]
+        cota_meio = max(400, (limite_total - fixos) // len(meio)) if meio else 0
+        blocos = [f"{primeira_k}\n{primeira_v}"]
+        for k, v in meio:
+            blocos.append(f"{k}\n{v[:cota_meio]}")
+        if len(secoes) > 1:
+            blocos.append(f"{ultima_k}\n{ultima_v}")
+        return "\n\n".join(blocos)
