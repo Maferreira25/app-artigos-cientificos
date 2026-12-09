@@ -42,10 +42,12 @@ class LlmClient:
     ):
         self.provider = (provider or config.llm_provider).lower()
         self.last_usage = {}
+        self._explicit_api_key = api_key
         if api_key is not None:
             self.api_key = api_key
         elif self.provider == "gemini":
-            self.api_key = config.gemini_api_key
+            chaves = config.all_gemini_keys()
+            self.api_key = chaves[0] if chaves else None
         else:
             self.api_key = config.openrouter_api_key
         default_base_url = config.gemini_base_url if self.provider == "gemini" else "https://openrouter.ai/api/v1"
@@ -86,13 +88,41 @@ class LlmClient:
                 model, prompt, system_prompt, temperature, max_tokens
             )
 
-        payload = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
-        endpoint = f"{self.base_url}/chat/completions"
+        return await self._call_openrouter(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            fallback_model=fallback_model,
+        )
+
+    async def _call_openrouter(
+        self,
+        *,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int,
+        fallback_model: Optional[str] = None,
+        api_key: Optional[str] = None,
+        base_url: str = "https://openrouter.ai/api/v1",
+    ) -> str:
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        headers = dict(self.headers)
+        chave = api_key or self.api_key
+        if chave:
+            headers["Authorization"] = f"Bearer {chave}"
+        endpoint = f"{(self.base_url if api_key is None and self.provider != 'gemini' else base_url).rstrip('/')}/chat/completions"
 
         for attempt in range(3):
             try:
                 async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                    response = await client.post(endpoint, json=payload, headers=self.headers)
+                    response = await client.post(endpoint, json=payload, headers=headers)
                     if response.status_code == 402:
                         err_text = response.text
                         afford_match = re.search(r'can only afford (\d+)', err_text)
@@ -110,7 +140,6 @@ class LlmClient:
                     if choices:
                         msg = choices[0].get("message", {})
                         raw_content = msg.get("content") or msg.get("reasoning_content") or msg.get("reasoning") or msg.get("refusal") or ""
-                        # Remove blocos de raciocinio interno (<think>...</think>) do texto final se presentes
                         content = re.sub(r'<think>.*?</think>', '', raw_content, flags=re.DOTALL).strip()
                         if content:
                             self.last_usage = {"model": data.get("model") or payload["model"],
@@ -125,7 +154,6 @@ class LlmClient:
                 if attempt < 2:
                     await asyncio.sleep(1.0)
                     continue
-                # Se falhar após retries, levanta erro descritivo
                 raise RuntimeError(f"Falha na chamada LLM para o modelo {model}: {e}")
 
         return ""
@@ -149,28 +177,59 @@ class LlmClient:
         if system_prompt:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
+        chaves_gemini = [self.api_key] if self.api_key else []
+        if self._explicit_api_key is None:
+            for k in config.all_gemini_keys():
+                if k not in chaves_gemini:
+                    chaves_gemini.append(k)
+
         endpoint = f"{self.base_url}/models/{model}:generateContent"
-        params = {"key": self.api_key}
         last_error: Exception | None = None
-        for attempt in range(3):
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                    response = await client.post(endpoint, params=params, json=payload, headers=self.headers)
-                    if response.is_error:
-                        detail = response.text[:500]
-                        raise RuntimeError(f"HTTP {response.status_code} do Gemini: {detail}")
-                    data = response.json()
-                    candidates = data.get("candidates", [])
-                    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-                    content = "".join(part.get("text", "") for part in parts).strip()
-                    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-                    if content:
-                        self.last_usage = {"model": data.get("modelVersion") or model,
-                                           "tokens": (data.get("usageMetadata") or {}).get("totalTokenCount")}
-                        return content
-                    raise RuntimeError(f"Payload Gemini sem texto válido: {data}")
-            except Exception as exc:
-                last_error = exc
-                if attempt < 2:
-                    await asyncio.sleep(1.0)
+        for chave in chaves_gemini:
+            for attempt in range(2):
+                try:
+                    async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+                        response = await client.post(endpoint, params={"key": chave}, json=payload, headers=self.headers)
+                        if response.is_error:
+                            detail = response.text[:500]
+                            err = RuntimeError(f"HTTP {response.status_code} do Gemini: {detail}")
+                            if response.status_code in (401, 403, 429):
+                                last_error = err
+                                break
+                            raise err
+                        data = response.json()
+                        candidates = data.get("candidates", [])
+                        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+                        content = "".join(part.get("text", "") for part in parts).strip()
+                        content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+                        if content:
+                            self.last_usage = {"model": data.get("modelVersion") or model,
+                                               "tokens": (data.get("usageMetadata") or {}).get("totalTokenCount")}
+                            return content
+                        raise RuntimeError(f"Payload Gemini sem texto válido: {data}")
+                except Exception as exc:
+                    last_error = exc
+                    if attempt == 0:
+                        await asyncio.sleep(0.5)
+
+        openrouter_key = config.openrouter_api_key
+        if openrouter_key:
+            messages: List[Dict[str, str]] = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": prompt})
+            for fb_model in (config.fallback_gpt_model, config.fallback_deepseek_model):
+                if not fb_model:
+                    continue
+                try:
+                    return await self._call_openrouter(
+                        model=fb_model,
+                        messages=messages,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        api_key=openrouter_key,
+                    )
+                except Exception as fb_exc:
+                    last_error = fb_exc
+
         raise RuntimeError(f"Falha na chamada Gemini para o modelo {model}: {last_error}")

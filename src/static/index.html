@@ -2093,6 +2093,39 @@
       <div class="modal-setting-row"><span role="status" id="models-feedback"></span>
         <button type="button" class="btn-dl pdf-highlight" id="save-models" disabled>Salvar modelos</button>
       </div>
+      <h4 class="modal-settings-section" style="margin-top:1rem;">Chaves de API e Fallback (Gemini → GPT → DeepSeek)</h4>
+      <div id="settings-providers" class="modal-settings-list">
+        <div class="model-choice">
+          <label for="prov-llm-provider">Provedor principal</label>
+          <select id="prov-llm-provider" class="form-input">
+            <option value="gemini">Gemini (com rotação para GPT → DeepSeek)</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </div>
+        <div class="model-choice">
+          <label for="prov-gemini-key">Chave principal Gemini (GEMINI_API_KEY)</label>
+          <input type="password" id="prov-gemini-key" class="form-input" placeholder="Cole uma nova chave para alterar" autocomplete="off">
+        </div>
+        <div class="model-choice">
+          <label for="prov-gemini-extras">Chaves extras Gemini para rotação (separadas por vírgula)</label>
+          <input type="password" id="prov-gemini-extras" class="form-input" placeholder="chave2, chave3..." autocomplete="off">
+        </div>
+        <div class="model-choice">
+          <label for="prov-openrouter-key">Chave OpenRouter (usada no fallback GPT → DeepSeek)</label>
+          <input type="password" id="prov-openrouter-key" class="form-input" placeholder="Cole uma nova chave para alterar" autocomplete="off">
+        </div>
+        <div class="model-choice">
+          <label for="prov-fallback-gpt">Modelo fallback GPT (via OpenRouter)</label>
+          <input type="text" id="prov-fallback-gpt" class="form-input" value="openai/gpt-4o-mini">
+        </div>
+        <div class="model-choice">
+          <label for="prov-fallback-deepseek">Modelo fallback DeepSeek (via OpenRouter)</label>
+          <input type="text" id="prov-fallback-deepseek" class="form-input" value="deepseek/deepseek-chat">
+        </div>
+      </div>
+      <div class="modal-setting-row"><span id="providers-feedback" aria-live="polite"></span>
+        <button type="button" class="btn-dl pdf-highlight" id="save-providers">Salvar chaves</button>
+      </div>
     </div>
   </div>
 </div>

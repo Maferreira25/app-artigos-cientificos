@@ -154,3 +154,57 @@ async def test_llm_client_gemini_compatibilidade():
     )
     result = await client.generate("gemini-test", "Responda OK", max_tokens=8)
     assert result == "OK"
+
+
+@pytest.mark.asyncio
+async def test_llm_client_gemini_rotates_keys_and_falls_back_to_gpt_then_deepseek(monkeypatch):
+    from src.config import config
+
+    monkeypatch.setattr(config, "gemini_api_key", "gem-k1")
+    monkeypatch.setattr(config, "gemini_api_keys_raw", "gem-k2")
+    monkeypatch.setattr(config, "openrouter_api_key", "or-key-test")
+    monkeypatch.setattr(config, "fallback_gpt_model", "openai/gpt-4o-mini")
+    monkeypatch.setattr(config, "fallback_deepseek_model", "deepseek/deepseek-chat")
+
+    chamadas = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "gemini.test" in str(request.url) or "generativelanguage.googleapis.com" in str(request.url):
+            chamadas.append(("gemini", request.url.params["key"]))
+            return httpx.Response(429, json={"error": {"code": 429, "message": "Quota exceeded"}})
+        body = json.loads(request.content.decode("utf-8"))
+        chamadas.append(("openrouter", body["model"]))
+        if body["model"] == "openai/gpt-4o-mini":
+            return httpx.Response(429, json={"error": "GPT quota exceeded"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Resposta via DeepSeek fallback"}}]})
+
+    client = LlmClient(provider="gemini", transport=httpx.MockTransport(handler))
+    resp = await client.generate(model="gemini-2.0-flash", prompt="Teste rotação")
+    assert resp == "Resposta via DeepSeek fallback"
+    assert ("gemini", "gem-k1") in chamadas
+    assert ("gemini", "gem-k2") in chamadas
+    assert ("openrouter", "openai/gpt-4o-mini") in chamadas
+    assert ("openrouter", "deepseek/deepseek-chat") in chamadas
+    assert chamadas.index(("openrouter", "openai/gpt-4o-mini")) < chamadas.index(("openrouter", "deepseek/deepseek-chat"))
+
+
+def test_books_embedding_rotates_gemini_keys_on_429(monkeypatch):
+    from src.books_catalog import BooksCatalogService
+    from src.config import config
+
+    monkeypatch.setattr(config, "gemini_api_key", "gem-emb-1")
+    monkeypatch.setattr(config, "gemini_api_keys_raw", "gem-emb-2")
+    chaves_usadas = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        key = request.url.params["key"]
+        chaves_usadas.append(key)
+        if key == "gem-emb-1":
+            return httpx.Response(429, json={"error": "Quota"})
+        return httpx.Response(200, json={"embedding": {"values": [0.25] * 768}})
+
+    svc = BooksCatalogService(gemini_transport=httpx.MockTransport(handler))
+    vec = svc._gerar_embedding_768("violência doméstica")
+    assert vec is not None and len(vec) == 768
+    assert chaves_usadas == ["gem-emb-1", "gem-emb-2"]
+

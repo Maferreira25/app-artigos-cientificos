@@ -186,6 +186,12 @@ class LiteratureReviewAgent:
 
         # 4. Adicionar precedentes ao estado e ao repositório local RAG em Markdown com YAML
         precedentes_iniciais = recovered_cases(teses_raw)
+        try:
+            for prec_rag in self.rag_store.buscar_jurisprudencia_semantica_schemas(tema, limit=5):
+                if prec_rag not in precedentes_iniciais:
+                    precedentes_iniciais.append(prec_rag)
+        except Exception:
+            pass
 
         for prec in precedentes_iniciais:
             if prec not in state.precedentes_mcp:

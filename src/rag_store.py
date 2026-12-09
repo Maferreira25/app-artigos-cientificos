@@ -270,6 +270,11 @@ class RagStore:
                 if not paginate or offset is None or offset == query.get("offset"):
                     return
                 query["offset"] = offset
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 400 and "Index required" in exc.response.text:
+                logger.debug("Coleção %s sem índice para o filtro solicitado; ignorando fallback.", collection)
+            else:
+                logger.warning("Consulta indisponível na coleção %s.", collection)
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             logger.warning("Consulta indisponível na coleção %s.", collection)
 
@@ -312,3 +317,103 @@ class RagStore:
                 for payload in self._payloads(client, name, query, paginate=True):
                     if isinstance(payload.get("metadata"), dict):
                         yield payload["metadata"]
+
+    def buscar_jurisprudencia_semantica(
+        self,
+        tema: str,
+        *,
+        limit: int = 5,
+        source_filter: Optional[List[str]] = None,
+        embedding: Optional[List[float]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Busca vetorial no Qdrant (768d) cruzando os IDs com a tabela jurisprudence no Supabase."""
+        if self.storage_dir is not None or not (self.qdrant_url and self.qdrant_key and self.supabase_url):
+            return []
+        vec = embedding
+        if vec is None:
+            from src.books_catalog import BooksCatalogService
+
+            vec = BooksCatalogService()._gerar_embedding_768(tema)
+        if not vec:
+            return []
+
+        query: Dict[str, Any] = {"vector": vec, "limit": limit, "with_payload": True}
+        if source_filter:
+            query["filter"] = {"must": [{"key": "source", "match": {"any": source_filter}}]}
+
+        scores_por_id: Dict[int, float] = {}
+        try:
+            with self._qdrant_client() as qc:
+                for col in self.judicial_collections:
+                    resp = qc.post(f"{self.qdrant_url}/collections/{col}/points/search", json=query)
+                    if not resp.is_success:
+                        continue
+                    for hit in resp.json().get("result", []):
+                        pid = hit.get("id")
+                        if isinstance(pid, int):
+                            score = float(hit.get("score") or 0.0)
+                            if pid not in scores_por_id or score > scores_por_id[pid]:
+                                scores_por_id[pid] = score
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return []
+
+        if not scores_por_id:
+            return []
+
+        top_ids = sorted(scores_por_id, key=lambda pid: scores_por_id[pid], reverse=True)[:limit]
+        ids_csv = ",".join(str(pid) for pid in top_ids)
+        try:
+            with self._supabase_client() as sc:
+                res = sc.get(
+                    f"{self.supabase_url}/rest/v1/jurisprudence",
+                    params={
+                        "id": f"in.({ids_csv})",
+                        "select": (
+                            "id,source,process_class,process_number,rapporteur,"
+                            "judgment_date,legal_thesis,content,understanding_summary,document_url"
+                        ),
+                    },
+                )
+                res.raise_for_status()
+                por_id = {row["id"]: row for row in res.json() if isinstance(row, dict) and "id" in row}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return []
+
+        resultados: List[Dict[str, Any]] = []
+        for pid in top_ids:
+            row = por_id.get(pid)
+            if row:
+                resultados.append({**row, "score": scores_por_id[pid]})
+        return resultados
+
+    def buscar_jurisprudencia_semantica_schemas(
+        self,
+        tema: str,
+        *,
+        limit: int = 5,
+        source_filter: Optional[List[str]] = None,
+    ) -> List[Any]:
+        """Converte resultados da busca semântica Qdrant+Supabase em PrecedenteJudicialSchema."""
+        from src.schemas import PrecedenteJudicialSchema
+
+        precedentes: List[PrecedenteJudicialSchema] = []
+        for row in self.buscar_jurisprudencia_semantica(tema, limit=limit, source_filter=source_filter):
+            numero = str(row.get("process_number") or "").strip()
+            if not numero:
+                continue
+            classe = str(row.get("process_class") or "").strip()
+            tribunal = str(row.get("source") or "STJ").strip()
+            ementa = str(
+                row.get("legal_thesis") or row.get("understanding_summary") or row.get("content") or ""
+            ).strip()[:1200]
+            precedentes.append(
+                PrecedenteJudicialSchema(
+                    origem="oficial",
+                    tribunal=tribunal,
+                    processo=f"{classe} {numero}".strip(),
+                    relator=str(row.get("rapporteur") or "").strip(),
+                    data_julgamento=str(row.get("judgment_date") or "").strip(),
+                    ementa=ementa,
+                )
+            )
+        return precedentes

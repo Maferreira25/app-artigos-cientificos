@@ -73,3 +73,40 @@ def test_collections_are_independent_and_books_do_not_confirm_cases(monkeypatch)
     assert calls[-2:] == [("POST","publica"),("POST","gabinete")]
     assert store.verificar_citacao_no_corpus("trecho pesquisado")
     assert calls[-1] == ("POST","livros")
+
+
+def test_buscar_jurisprudencia_semantica_cruza_qdrant_e_supabase(monkeypatch):
+    import json
+    from src.config import config
+
+    monkeypatch.setattr(config, "qdrant_additional_judicial_collections", "")
+    monkeypatch.setattr(config, "qdrant_collection", "public_ementas")
+    monkeypatch.setattr("src.books_catalog.BooksCatalogService._gerar_embedding_768", lambda self, t: [0.1] * 768)
+
+    def qdrant_handler(request):
+        assert request.url.path == "/collections/public_ementas/points/search"
+        body = json.loads(request.content.decode("utf-8"))
+        assert body["filter"] == {"must": [{"key": "source", "match": {"any": ["stj"]}}]}
+        return httpx.Response(200, json={"result": [{"id": 10, "score": 0.91}, {"id": 20, "score": 0.85}]})
+
+    def supabase_handler(request):
+        assert request.url.path == "/rest/v1/jurisprudence"
+        assert request.url.params["id"] == "in.(10,20)"
+        return httpx.Response(200, json=[
+            {"id": 20, "source": "STJ", "process_class": "HC", "process_number": "222/SP", "legal_thesis": "Tese B"},
+            {"id": 10, "source": "STJ", "process_class": "REsp", "process_number": "111/DF", "legal_thesis": "Tese A"},
+        ])
+
+    store = RagStore(
+        supabase_url="https://sb.invalid",
+        supabase_key="test",
+        qdrant_url="https://qd.invalid",
+        qdrant_key="test",
+        supabase_transport=httpx.MockTransport(supabase_handler),
+        qdrant_transport=httpx.MockTransport(qdrant_handler),
+    )
+    schemas = store.buscar_jurisprudencia_semantica_schemas("segurança jurídica", limit=2, source_filter=["stj"])
+    assert len(schemas) == 2
+    assert schemas[0].processo == "REsp 111/DF"
+    assert schemas[1].processo == "HC 222/SP"
+

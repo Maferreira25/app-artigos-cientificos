@@ -4,11 +4,12 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, BackgroundTasks, Depends
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from src.config import config, model_for
 from src.books_catalog import BooksCatalogService, MAX_PDF_BYTES
@@ -91,6 +92,69 @@ def get_system_config():
         "gates": [{"numero": GATE_LABELS[k]["numero"], "titulo": GATE_LABELS[k]["titulo"],
                    "modelo": model_for(GATE_LABELS[k]["role"])} for k in GATE_ORDER],
     }
+
+
+class ProviderSettingsRequest(BaseModel):
+    llm_provider: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+    gemini_api_keys: Optional[str] = None
+    openrouter_api_key: Optional[str] = None
+    fallback_gpt_model: Optional[str] = None
+    fallback_deepseek_model: Optional[str] = None
+
+
+def _provider_settings_payload() -> Dict[str, Any]:
+    primaria = (config.gemini_api_key or "").strip()
+    extras = [k for k in config.all_gemini_keys() if k != primaria]
+    return {
+        "llm_provider": config.llm_provider,
+        "gemini_api_key_configured": bool(primaria),
+        "gemini_api_key_masked": config.mask_secret(primaria),
+        "gemini_extra_keys_count": len(extras),
+        "gemini_extra_keys_masked": [config.mask_secret(k) for k in extras],
+        "openrouter_api_key_configured": bool((config.openrouter_api_key or "").strip()),
+        "openrouter_api_key_masked": config.mask_secret(config.openrouter_api_key),
+        "fallback_gpt_model": config.fallback_gpt_model,
+        "fallback_deepseek_model": config.fallback_deepseek_model,
+    }
+
+
+@app.get("/api/config/providers", dependencies=model_preferences)
+def get_provider_settings():
+    """Retorna apenas status e máscaras das chaves configuradas e a ordem de fallback."""
+    return _provider_settings_payload()
+
+
+@app.put("/api/config/providers", dependencies=model_preferences)
+def update_provider_settings(req: ProviderSettingsRequest):
+    """Persiste chaves de provedores e modelos de fallback no .env e em memória."""
+    updates: Dict[str, str] = {}
+    if req.llm_provider is not None and req.llm_provider.strip():
+        prov = req.llm_provider.strip().lower()
+        if prov not in {"gemini", "openrouter"}:
+            raise HTTPException(status_code=422, detail="Provedor inválido. Use 'gemini' ou 'openrouter'.")
+        updates["LLM_PROVIDER"] = prov
+    if req.gemini_api_key is not None:
+        val = req.gemini_api_key.strip()
+        if val and not val.startswith("****"):
+            updates["GEMINI_API_KEY"] = val
+    if req.gemini_api_keys is not None:
+        val = req.gemini_api_keys.strip()
+        if val and "****" not in val:
+            limpas = [x.strip() for x in val.replace("\n", ",").split(",") if x.strip()]
+            updates["GEMINI_API_KEYS"] = ",".join(limpas)
+    if req.openrouter_api_key is not None:
+        val = req.openrouter_api_key.strip()
+        if val and not val.startswith("****"):
+            updates["OPENROUTER_API_KEY"] = val
+    if req.fallback_gpt_model is not None and req.fallback_gpt_model.strip():
+        updates["FALLBACK_GPT_MODEL"] = req.fallback_gpt_model.strip()
+    if req.fallback_deepseek_model is not None and req.fallback_deepseek_model.strip():
+        updates["FALLBACK_DEEPSEEK_MODEL"] = req.fallback_deepseek_model.strip()
+
+    if updates:
+        config.save_provider_settings(updates)
+    return _provider_settings_payload()
 
 
 @app.post("/api/research-advisor", response_model=Guidance, dependencies=model_preferences)

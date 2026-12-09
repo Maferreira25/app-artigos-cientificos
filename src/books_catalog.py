@@ -218,30 +218,39 @@ class BooksCatalogService:
         return httpx.Client(headers=headers, timeout=30.0, transport=self._supabase_transport)
 
     def _gerar_embedding_768(self, texto: str) -> Optional[List[float]]:
-        """Gera vetor de 768 dimensões compatível com a coleção livros_rag."""
-        if not self.gemini_api_key or not texto.strip():
+        """Gera vetor de 768 dimensões compatível com a coleção livros_rag, rotacionando chaves Gemini."""
+        chaves = [self.gemini_api_key] if self.gemini_api_key else []
+        for k in config.all_gemini_keys():
+            if k not in chaves:
+                chaves.append(k)
+        if not chaves or not texto.strip():
             return None
         url = (
             f"{config.gemini_base_url.rstrip('/')}/models/"
             f"{self.gemini_embedding_model}:embedContent"
         )
-        try:
-            with httpx.Client(timeout=20.0, transport=self._gemini_transport) as client:
-                resp = client.post(
-                    url,
-                    params={"key": self.gemini_api_key},
-                    json={
-                        "model": f"models/{self.gemini_embedding_model}",
-                        "content": {"parts": [{"text": texto[:6000]}]},
-                        "outputDimensionality": 768,
-                    },
-                )
-                resp.raise_for_status()
-                values = resp.json().get("embedding", {}).get("values", [])
-                return values if len(values) == 768 else None
-        except Exception as exc:
-            logger.warning("Falha ao gerar embedding 768d: %s", exc)
-            return None
+        for chave in chaves:
+            try:
+                with httpx.Client(timeout=20.0, transport=self._gemini_transport) as client:
+                    resp = client.post(
+                        url,
+                        params={"key": chave},
+                        json={
+                            "model": f"models/{self.gemini_embedding_model}",
+                            "content": {"parts": [{"text": texto[:6000]}]},
+                            "outputDimensionality": 768,
+                        },
+                    )
+                    if resp.status_code in (401, 403, 429):
+                        logger.warning("Chave Gemini indisponível para embedding (%s); tentando próxima.", resp.status_code)
+                        continue
+                    resp.raise_for_status()
+                    values = resp.json().get("embedding", {}).get("values", [])
+                    if len(values) == 768:
+                        return values
+            except Exception as exc:
+                logger.warning("Falha ao gerar embedding 768d: %s", exc)
+        return None
 
     def _coletar_livros_qdrant(self) -> Dict[str, Dict[str, Any]]:
         """Agrega entradas únicas de obras existentes em livros_rag sem carregar textos completos."""

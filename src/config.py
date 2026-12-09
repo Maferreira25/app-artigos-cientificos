@@ -1,4 +1,5 @@
 import os
+import re
 from contextvars import ContextVar
 from pathlib import Path
 from dataclasses import dataclass
@@ -45,10 +46,13 @@ class PipelineConfig:
     ).lower()
     openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY", None)
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY", None)
+    gemini_api_keys_raw: str = os.getenv("GEMINI_API_KEYS", "")
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
     gemini_base_url: str = os.getenv(
         "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
     )
+    fallback_gpt_model: str = os.getenv("FALLBACK_GPT_MODEL", "openai/gpt-4o-mini")
+    fallback_deepseek_model: str = os.getenv("FALLBACK_DEEPSEEK_MODEL", "deepseek/deepseek-chat")
 
     # Acervo RAG Remoto (Supabase Storage + Qdrant Cloud)
     supabase_url: str | None = os.getenv("SUPABASE_URL", None)
@@ -91,6 +95,57 @@ class PipelineConfig:
         self.drafts_dir.mkdir(parents=True, exist_ok=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.templates_dir.mkdir(parents=True, exist_ok=True)
+
+    def all_gemini_keys(self) -> list[str]:
+        """Retorna todas as chaves Gemini configuradas (principal + extras) sem duplicatas."""
+        chaves: list[str] = []
+        bruto = [self.gemini_api_key or ""] + [
+            item.strip() for item in re.split(r"[,;\n]+", self.gemini_api_keys_raw or "")
+        ]
+        for chave in bruto:
+            limpa = chave.strip()
+            if limpa and limpa not in chaves:
+                chaves.append(limpa)
+        return chaves
+
+    @staticmethod
+    def mask_secret(value: str | None) -> str:
+        """Mascara segredos para exibição segura na interface."""
+        limpa = (value or "").strip()
+        if not limpa:
+            return ""
+        return f"****{limpa[-4:]}" if len(limpa) > 4 else "****"
+
+    def save_provider_settings(self, updates: dict[str, str], env_path: Path | None = None) -> None:
+        """Persiste chaves/modelos no .env e atualiza a configuração em memória."""
+        alvo = env_path or (self.base_dir / ".env")
+        linhas = alvo.read_text(encoding="utf-8").splitlines() if alvo.exists() else []
+        pendentes = dict(updates)
+        novas_linhas: list[str] = []
+        for linha in linhas:
+            if "=" in linha and not linha.lstrip().startswith("#"):
+                chave = linha.split("=", 1)[0].strip()
+                if chave in pendentes:
+                    novas_linhas.append(f"{chave}={pendentes.pop(chave)}")
+                    continue
+            novas_linhas.append(linha)
+        for chave, valor in pendentes.items():
+            novas_linhas.append(f"{chave}={valor}")
+        alvo.write_text("\n".join(novas_linhas) + "\n", encoding="utf-8")
+
+        mapa_campos = {
+            "GEMINI_API_KEY": "gemini_api_key",
+            "GEMINI_API_KEYS": "gemini_api_keys_raw",
+            "OPENROUTER_API_KEY": "openrouter_api_key",
+            "FALLBACK_GPT_MODEL": "fallback_gpt_model",
+            "FALLBACK_DEEPSEEK_MODEL": "fallback_deepseek_model",
+            "LLM_PROVIDER": "llm_provider",
+        }
+        for env_key, valor in updates.items():
+            os.environ[env_key] = valor
+            attr = mapa_campos.get(env_key)
+            if attr:
+                setattr(self, attr, valor.lower() if env_key == "LLM_PROVIDER" else (valor or None if env_key in {"GEMINI_API_KEY", "OPENROUTER_API_KEY"} else valor))
 
 config = PipelineConfig()
 selected_models = ContextVar("selected_models", default=None)

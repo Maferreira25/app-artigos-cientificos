@@ -131,6 +131,13 @@ class AcademicPaperImprover:
             precedentes_mcp_raw = ""
 
         state.precedentes_mcp = recovered_cases(precedentes_mcp_raw)
+        try:
+            for prec_rag in self.rag_store.buscar_jurisprudencia_semantica_schemas(state.tema, limit=5):
+                if prec_rag not in state.precedentes_mcp:
+                    state.precedentes_mcp.append(prec_rag)
+                    precedentes_mcp_raw += f"\n- {prec_rag.tribunal} · {prec_rag.processo}: {prec_rag.ementa[:240]}"
+        except Exception as exc:
+            logger.debug("Busca semântica Qdrant/Supabase indisponível no improver: %s", exc)
 
         # Garantir marco teórico de alto nível se ausente no paper original
         if not state.marco_teorico or len(state.marco_teorico.strip()) < 100:

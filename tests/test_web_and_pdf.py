@@ -307,3 +307,45 @@ async def test_tipo_documento_artigo_vs_projeto_tese(tmp_path, monkeypatch):
             },
         )
         assert res_invalid_imp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_web_config_providers_masks_and_persists_keys(tmp_path, monkeypatch):
+    from src.config import config
+
+    monkeypatch.setattr(config, "base_dir", tmp_path)
+    monkeypatch.setattr(config, "gemini_api_key", "AIza-secret-1234")
+    monkeypatch.setattr(config, "gemini_api_keys_raw", "AIza-extra-5678")
+    monkeypatch.setattr(config, "openrouter_api_key", "sk-or-secret-9999")
+    monkeypatch.setattr(config, "llm_provider", "gemini")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res_get = await client.get("/api/config/providers")
+        assert res_get.status_code == 200
+        body = res_get.json()
+        assert body["gemini_api_key_masked"] == "****1234"
+        assert body["gemini_extra_keys_masked"] == ["****5678"]
+        assert body["openrouter_api_key_masked"] == "****9999"
+        assert "AIza-secret-1234" not in res_get.text
+
+        res_put = await client.put(
+            "/api/config/providers",
+            json={
+                "llm_provider": "gemini",
+                "gemini_api_key": "AIza-nova-4321",
+                "gemini_api_keys": "AIza-e1-0001, AIza-e2-0002",
+                "fallback_gpt_model": "openai/gpt-4o",
+            },
+        )
+        assert res_put.status_code == 200
+        updated = res_put.json()
+        assert updated["gemini_api_key_masked"] == "****4321"
+        assert updated["gemini_extra_keys_count"] == 2
+        assert updated["fallback_gpt_model"] == "openai/gpt-4o"
+
+    env_text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "GEMINI_API_KEY=AIza-nova-4321" in env_text
+    assert "GEMINI_API_KEYS=AIza-e1-0001,AIza-e2-0002" in env_text
+    assert "FALLBACK_GPT_MODEL=openai/gpt-4o" in env_text
+

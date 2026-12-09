@@ -1,6 +1,7 @@
 let modelRequest = 0;
 
 async function loadModelSettings() {
+  loadProviderSettings();
   const list = document.getElementById("settings-models");
   const feedback = document.getElementById("models-feedback");
   const save = document.getElementById("save-models");
@@ -81,4 +82,64 @@ async function loadModelSettings() {
   } catch (error) {
     if (request === modelRequest) feedback.textContent = error.message;
   }
+}
+
+async function loadProviderSettings() {
+  const provEl = document.getElementById("prov-llm-provider");
+  const gemEl = document.getElementById("prov-gemini-key");
+  const gemExtEl = document.getElementById("prov-gemini-extras");
+  const orEl = document.getElementById("prov-openrouter-key");
+  const gptEl = document.getElementById("prov-fallback-gpt");
+  const dsEl = document.getElementById("prov-fallback-deepseek");
+  const fb = document.getElementById("providers-feedback");
+  const saveBtn = document.getElementById("save-providers");
+  if (!provEl || !saveBtn) return;
+
+  const aplicarEstado = (data) => {
+    provEl.value = data.llm_provider || "openrouter";
+    gemEl.value = "";
+    gemEl.placeholder = data.gemini_api_key_configured ? `Configurada (${data.gemini_api_key_masked})` : "Nenhuma chave configurada";
+    gemExtEl.value = "";
+    gemExtEl.placeholder = data.gemini_extra_keys_count ? `${data.gemini_extra_keys_count} chave(s) extra(s) configurada(s)` : "chave2, chave3...";
+    orEl.value = "";
+    orEl.placeholder = data.openrouter_api_key_configured ? `Configurada (${data.openrouter_api_key_masked})` : "Nenhuma chave configurada";
+    gptEl.value = data.fallback_gpt_model || "openai/gpt-4o-mini";
+    dsEl.value = data.fallback_deepseek_model || "deepseek/deepseek-chat";
+  };
+
+  try {
+    const res = await fetch("/api/config/providers");
+    if (res.ok) aplicarEstado(await res.json());
+  } catch (_) {}
+
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    fb.textContent = "Salvando chaves…";
+    try {
+      const payload = {
+        llm_provider: provEl.value,
+        fallback_gpt_model: gptEl.value.trim(),
+        fallback_deepseek_model: dsEl.value.trim(),
+      };
+      if (gemEl.value.trim()) payload.gemini_api_key = gemEl.value.trim();
+      if (gemExtEl.value.trim()) payload.gemini_api_keys = gemExtEl.value.trim();
+      if (orEl.value.trim()) payload.openrouter_api_key = orEl.value.trim();
+      const res = await fetch("/api/config/providers", {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(typeof err.detail === "string" ? err.detail : "Falha ao salvar chaves.");
+      }
+      aplicarEstado(await res.json());
+      fb.textContent = "Chaves e fallback salvos.";
+      loadModelSettings();
+    } catch (err) {
+      fb.textContent = err.message;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
 }
