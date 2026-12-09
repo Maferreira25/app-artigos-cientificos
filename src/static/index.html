@@ -652,6 +652,7 @@
       background-color: var(--field-bg);
       color: var(--ink);
       cursor: pointer;
+      -webkit-user-select: none;
       user-select: none;
       transition: all 140ms ease;
     }
@@ -696,7 +697,6 @@
       color: var(--ink-secondary);
       line-height: 1.45;
       text-align: justify;
-      text-justify: inter-word;
       hyphens: auto;
     }
 
@@ -1135,6 +1135,7 @@
       position: fixed;
       inset: 0;
       background: rgba(15, 23, 42, 0.6);
+      -webkit-backdrop-filter: blur(4px);
       backdrop-filter: blur(4px);
       z-index: var(--z-modal);
       display: none;
@@ -2034,7 +2035,7 @@
 <dialog id="advisor" aria-labelledby="advisor-title">
   <div class="modal-header">
     <h2 id="advisor-title">Orientação de pesquisa</h2>
-    <form method="dialog"><button class="btn-dl" autofocus>Fechar</button></form>
+    <form method="dialog"><button type="submit" class="btn-dl" autofocus>Fechar</button></form>
   </div>
   <div class="advisor-scroll">
     <p>Vamos transformar sua ideia em uma pergunta que você consiga investigar.</p>
@@ -2059,7 +2060,7 @@
     <textarea id="advisor-input" class="form-input" rows="2" maxlength="3000" required></textarea>
     <div class="advisor-actions"><span role="status" id="advisor-status"></span>
       <button type="button" class="btn-dl" id="advisor-reset">Nova conversa</button>
-      <button class="btn-dl pdf-highlight" id="advisor-send">Enviar</button></div>
+      <button type="submit" class="btn-dl pdf-highlight" id="advisor-send">Enviar</button></div>
   </form>
 </dialog>
 
@@ -2093,7 +2094,7 @@
       <div class="modal-setting-row"><span role="status" id="models-feedback"></span>
         <button type="button" class="btn-dl pdf-highlight" id="save-models" disabled>Salvar modelos</button>
       </div>
-      <h4 class="modal-settings-section" style="margin-top:1rem;">Chaves de API e Fallback (Gemini → GPT → DeepSeek)</h4>
+      <h4 class="modal-settings-section">Chaves de API e Fallback (Gemini → GPT → DeepSeek)</h4>
       <div id="settings-providers" class="modal-settings-list">
         <div class="model-choice">
           <label for="prov-llm-provider">Provedor principal</label>

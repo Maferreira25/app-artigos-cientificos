@@ -1,0 +1,124 @@
+Como fazer um artigo científico: guia completo
+
+
+Escrever um artigo científico pode parecer uma maratona intelectual. E, de certa forma, é mesmo. Mas, com método e clareza, qualquer estudante ou pesquisador pode transformar uma ideia em uma produção acadêmica de qualidade. Afinal, o artigo é uma das formas mais reconhecidas de divulgar conhecimento e contribuir para o avanço da ciência.
+
+Neste guia, você vai entender como fazer um artigo científico do zero, desde a escolha do tema até a publicação. Boa leitura!
+Definição e propósito acadêmico
+
+Um artigo científico é um texto original, fundamentado em pesquisa e voltado à divulgação de resultados, análises ou revisões sobre determinado tema. Por isso, deve seguir uma metodologia clara, apresentar argumentos consistentes e dialogar com referências confiáveis.
+
+Segundo a Coordenação de Aperfeiçoamento de Pessoal de Nível Superior (CAPES), o artigo é um dos principais instrumentos de disseminação do conhecimento científico, contribuindo para o debate entre pesquisadores e o avanço de áreas específicas do saber.
+
+Em síntese, o objetivo é comunicar descobertas de forma clara e verificável. Ou seja, é algo essencial para que outros estudiosos possam replicar, comparar ou ampliar os resultados obtidos.
+Diferença entre artigo científico, TCC e monografia
+
+Muitas pessoas confundem o artigo com o Trabalho de Conclusão de Curso (TCC) ou a monografia, mas, apesar de estarem ligados ao meio acadêmico, esses formatos possuem propósitos distintos. Para compreender melhor, veja as principais diferenças:
+
+    TCC: é a atividade acadêmica obrigatória que marca o fim de uma graduação ou pós-graduação, com o objetivo de demonstrar os conhecimentos adquiridos pelo estudante. Também avalia a capacidade de pesquisa, argumentação e aplicação prática do aprendizado. O TCC pode assumir diferentes formatos, como texto, projeto, relatório técnico ou monografia. Assim, a escolha do formato ocorre conforme o curso e o regulamento da instituição.
+    Monografia: é um tipo específico de TCC, voltado ao aprofundamento em um único tema. Em geral, é um trabalho individual, escrito e mais extenso, que exige pesquisa detalhada e fundamentação teórica sólida. Esse formato é comum no encerramento de cursos de graduação e especialização (como MBAs). Costuma seguir uma estrutura formal, composta por objetivos, fundamentação teórica, metodologia e análise dos resultados.
+    Artigo científico: este, por outro lado, tem caráter mais sintético e direto. Seu tamanho normalmente varia entre 10 e 20 páginas, concentra-se em uma hipótese específica e busca a publicação em revistas científicas, periódicos ou eventos acadêmicos. Seu foco é compartilhar descobertas e fomentar o debate entre pesquisadores, contribuindo para o avanço do conhecimento científico.
+
+Em outras palavras, enquanto o TCC e a monografia avaliam a formação e o domínio do aluno sobre determinada área, o artigo científico tem como principal meta divulgar resultados de pesquisa de forma objetiva, padronizada e replicável.
+Passos para elaborar um artigo científico
+
+Agora que você já compreende o conceito e as diferenças entre os tipos de trabalhos acadêmicos, vamos ao que interessa: como escrever seu artigo científico com clareza, método e qualidade.
+Escolha do tema e definição da hipótese
+
+Tudo começa com a escolha de um bom tema, pois ele serve como ponto de partida e orienta todas as etapas da pesquisa: um tema bem definido torna o processo de escrita mais fluido e coerente.
+
+Prefira assuntos que despertem seu interesse genuíno e que apresentem relevância para a área de estudo, já que essa combinação aumenta tanto a motivação pessoal quanto o valor científico do trabalho.
+
+De acordo com uma pesquisa publicada pela MIT Press (Xiang et al., 2025), pesquisadores costumam adotar estratégias variadas ao selecionar seus temas, levando em consideração motivações pessoais, lacunas existentes na literatura científica e o impacto potencial dos resultados.
+
+Assim, o tema ideal é aquele que consegue equilibrar curiosidade individual, contribuição acadêmica e aplicabilidade prática.
+
+Depois de definido o tema, o próximo passo é formular a hipótese, ou seja, uma pergunta ou suposição que o estudo pretende investigar. Dessa forma, a hipótese funciona como um guia para o raciocínio científico e direciona toda a coleta e análise de dados.
+Pesquisa bibliográfica
+
+Antes de começar a escrever, é fundamental mergulhar nas fontes e construir uma base teórica sólida. A pesquisa bibliográfica tem justamente essa função: mapear o que já foi publicado sobre o tema, identificar lacunas de conhecimento e embasar seus argumentos com evidências confiáveis. Dessa maneira, você garante que seu texto se apoie em informações relevantes e atualizadas.
+
+Para isso, utilize bancos de dados reconhecidos, como SciELO, Google Scholar e o Portal de Periódicos CAPES, além de consultar livros, dissertações e revistas científicas especializadas. Esses recursos ampliam o repertório e ajudam a compreender diferentes perspectivas sobre o assunto.
+
+Também registre corretamente todas as referências consultadas. Essa prática não só evita o plágio, como também facilita a formatação do artigo nas normas da Associação Brasileira de Normas Técnicas (ABNT) ou das revistas científicas em que o trabalho será submetido.
+
+Em resumo, uma boa pesquisa bibliográfica é o alicerce que sustenta a credibilidade do estudo.
+Estrutura de um artigo científico
+
+A maioria das revistas científicas e instituições de ensino adota o formato IMRaD, um modelo internacional que organiza o conteúdo de maneira lógica e objetiva. A sigla representa as principais partes desse tipo de conteúdo:
+
+Introdução: contextualiza o problema de pesquisa, apresenta a justificativa e expõe a hipótese ou o objetivo do estudo.
+
+    Metodologia: descreve detalhadamente como a pesquisa foi conduzida, incluindo procedimentos, instrumentos utilizados e critérios de análise.
+    Resultados: apresenta os dados obtidos de forma clara e direta, podendo incluir tabelas, gráficos ou figuras para facilitar a compreensão.
+    Discussão: interpreta os resultados, relacionando-os com outras pesquisas e evidenciando suas contribuições ou limitações.
+    Conclusão: resume as principais descobertas e aponta caminhos para estudos futuros, reforçando a relevância da investigação.
+
+Além dessas seções, é indispensável incluir título, resumo, palavras-chave e referências bibliográficas, que garantem acessibilidade e indexação em bases de dados científicas.
+
+Conforme a ABNT (NBR 6022:2018), essa estrutura favorece a clareza, a coerência e a padronização dos trabalhos acadêmicos, permitindo que pesquisadores de diferentes áreas compreendam e reproduzam os resultados com maior facilidade.
+Redação acadêmica e estilo científico
+
+A escrita científica deve ser clara, direta e impessoal, mas isso não significa que precise soar fria ou distante. Um bom texto acadêmico é aquele que comunica ideias complexas de forma acessível, sem perder a precisão conceitual.
+
+Para alcançar esse equilíbrio, use frases curtas e varie os conectivos de transição, como “portanto”, “além disso”, “por outro lado” e “consequentemente”. Esses elementos mantêm a fluidez e ajudam o leitor a acompanhar o raciocínio do autor. Também evite jargões desnecessários ou expressões excessivamente técnicas, a menos que sejam indispensáveis para o contexto da pesquisa.
+
+De acordo com o estudo “Omit needless words: Sentence length perception” publicado no National Library of Medicine, sentenças curtas melhoram significativamente a legibilidade e facilitam a compreensão do texto, reforçando a importância da estrutura e da clareza na comunicação acadêmica.
+
+Por fim, prefira verbos no presente, utilize exemplos e dados concretos sempre que possível e mantenha o foco na clareza das ideias. Afinal, a objetividade é o coração da redação científica, e é ela que transforma informação em conhecimento compartilhável.
+Revisão, formatação e normas da ABNT
+
+Após concluir a escrita, chega o momento de uma das etapas mais importantes: a revisão. Essa fase é essencial para garantir clareza, coesão e qualidade técnica.
+
+Comece verificando a coerência das ideias, garantindo que cada parte do texto contribua para o desenvolvimento da hipótese proposta. Em seguida, elimine repetições desnecessárias, corrija erros gramaticais e aperfeiçoe a fluidez das frases, utilizando conectivos adequados para facilitar a leitura.
+
+Após isso, leia o texto em voz alta ou peça a outra pessoa que revise: isso ajuda a identificar pontos confusos que passam despercebidos pelo autor.
+
+Depois da revisão linguística, é hora de aplicar as normas da ABNT. Elas garantem padronização e credibilidade ao trabalho acadêmico e definem margens, fontes, espaçamentos, citações e outros elementos formais indispensáveis à formatação correta.
+
+As principais NBRs são:
+
+    6023: referências;
+    6024: numeração das seções;
+    6028: resumo;
+    14724: formatação geral.
+
+Seguir essas diretrizes demonstra rigor metodológico e contribui para que o texto esteja pronto para avaliação ou publicação, facilitando a leitura e o reconhecimento acadêmico.
+Erros comuns ao escrever um artigo científico
+
+Mesmo com boa pesquisa, muitos trabalhos perdem credibilidade por erros básicos. Os mais frequentes são:
+
+    Falta de clareza na hipótese;
+    Excesso de citações sem análise própria;
+    Estrutura fora do padrão IMRaD;
+    Ausência de revisão linguística;
+    Cópia indevida de trechos de outros autores.
+
+A rejeição na triagem é alta em vários periódicos. Entre os motivos mais citados para isso, estão a formatação fora das diretrizes e falta de estrutura adequada, além de questões como baixa novidade e metodologia frágil. Em outras palavras, atenção aos detalhes editoriais e ao alinhamento com o escopo do periódico impacta diretamente as chances dele ser publicado.
+Dicas para ter sucesso na publicação
+
+Publicar é a etapa final do processo científico, mas exige planejamento e estratégia. Antes de submeter o artigo, verifique se o periódico é confiável e se está indexado em bases reconhecidas, como Scopus ou o Portal de Periódicos da CAPES. Isso garante visibilidade e credibilidade ao trabalho.
+
+Em seguida, adapte o texto às normas de submissão da revista e elabore uma carta de apresentação objetiva, destacando a relevância da pesquisa e sua contribuição para a área.
+
+Além disso, busque orientação com professores e pesquisadores experientes. Eles podem indicar revistas adequadas, revisar o texto e sugerir ajustes que aumentem a clareza e o impacto do conteúdo.
+FAQ – perguntas frequentes sobre como fazer um artigo científico
+1 – O que é necessário para fazer um artigo científico?
+
+Você precisa de um tema relevante, uma hipótese clara, base teórica sólida e metodologia coerente para construir um bom artigo científico. Além disso, é essencial seguir as normas de formatação e revisão, garantindo que o texto mantenha consistência e credibilidade do início ao fim.
+2 – Qual a estrutura obrigatória de um artigo científico?
+
+A estrutura básica de um artigo científico deve conter introdução, metodologia, resultados, discussão e conclusão, que formam o núcleo do texto. Além dessas seções, é indispensável incluir o resumo, as palavras-chave e as referências bibliográficas, elementos que facilitam a indexação do trabalho em bases de dados e garantem sua integridade acadêmica.
+3 – Como escolher o tema para um artigo científico?
+
+Busque um tema que desperte curiosidade e tenha relevância prática ou social, pois isso aumenta o engajamento e o valor do seu artigo. Além disso, analise o que ainda não foi explorado na sua área de estudo. Identificar lacunas na literatura é uma ótima forma de propor algo novo e contribuir de forma real para o avanço do conhecimento científico.
+4 – Preciso seguir as normas da ABNT?
+
+Sim. As normas da ABNT asseguram padronização, clareza e credibilidade aos trabalhos acadêmicos, além de facilitarem a leitura e a avaliação pelos pares. Por esse motivo, são exigidas pela maioria das instituições de ensino e revistas científicas nacionais, funcionando como um padrão de qualidade e uniformidade na comunicação científica.
+5 – Onde posso publicar meu artigo científico?
+
+Existem diversas opções para publicar um artigo científico, como revistas acadêmicas, anais de congressos e repositórios institucionais. Esses espaços garantem visibilidade e validam a produção científica perante a comunidade acadêmica.
+
+Entre os principais pontos de partida, destacam-se o Portal de Periódicos da CAPES, que reúne milhares de publicações nacionais e internacionais, e a Biblioteca Digital da PUC Minas, onde é possível acessar e divulgar trabalhos desenvolvidos na Universidade. Essas plataformas ampliam o alcance das pesquisas e fortalecem a cultura científica dentro e fora do ambiente acadêmico.
+
+Fazer um artigo científico é um exercício de organização, método e curiosidade intelectual. Cada etapa — da escolha do tema à revisão — é uma oportunidade de desenvolver pensamento crítico e aprimorar a comunicação acadêmica.

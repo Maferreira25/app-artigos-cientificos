@@ -11,3 +11,9 @@ output/
 # Logs e arquivos do sistema
 *.log
 
+# Pastas locais e temporárias
+.agents/
+.pytest-tmp/
+tmp*/
+corpus/trabalhos/
+
