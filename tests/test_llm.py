@@ -208,3 +208,28 @@ def test_books_embedding_rotates_gemini_keys_on_429(monkeypatch):
     assert vec is not None and len(vec) == 768
     assert chaves_usadas == ["gem-emb-1", "gem-emb-2"]
 
+
+
+@pytest.mark.asyncio
+async def test_llm_client_hybrid_routing_by_model_name(monkeypatch):
+    from src.config import config
+
+    monkeypatch.setattr(config, "llm_provider", "gemini")
+    monkeypatch.setattr(config, "gemini_api_key", "gem-hyb")
+    monkeypatch.setattr(config, "gemini_api_keys_raw", "")
+    monkeypatch.setattr(config, "openrouter_api_key", "or-hyb")
+    chamadas = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "openrouter.ai" in str(request.url):
+            body = json.loads(request.content.decode("utf-8"))
+            chamadas.append(("openrouter", body["model"]))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok-or"}}]})
+        chamadas.append(("gemini", request.url.path))
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "ok-gem"}]}}]})
+
+    client = LlmClient(transport=httpx.MockTransport(handler))
+    assert await client.generate(model="anthropic/claude-opus-5.5", prompt="oi") == "ok-or"
+    assert await client.generate(model="gemini-4-carbon", prompt="oi") == "ok-gem"
+    assert chamadas[0] == ("openrouter", "anthropic/claude-opus-5.5")
+    assert chamadas[1][0] == "gemini" and chamadas[1][1].endswith("/models/gemini-4-carbon:generateContent")

@@ -18,7 +18,7 @@ def measure_call(generate):
         status = "erro"
         try:
             result = await generate(self, model, *args, **kwargs)
-            status = "ok" if self.api_key else "offline"
+            status = "ok" if getattr(self, "_last_had_key", self.api_key) else "offline"
             return result
         finally:
             report = usage_reporter.get()
@@ -40,9 +40,11 @@ class LlmClient:
         transport: Optional[httpx.AsyncBaseTransport] = None,
         provider: Optional[str] = None,
     ):
+        self._explicit_provider = provider.lower() if provider is not None else None
         self.provider = (provider or config.llm_provider).lower()
         self.last_usage = {}
         self._explicit_api_key = api_key
+        self._last_had_key = False
         if api_key is not None:
             self.api_key = api_key
         elif self.provider == "gemini":
@@ -63,6 +65,20 @@ class LlmClient:
         if self.api_key and self.provider != "gemini":
             self.headers["Authorization"] = f"Bearer {self.api_key}"
 
+    def _resolve_provider(self, model: str) -> str:
+        """Roteamento híbrido: modelos com '/' vão para OpenRouter; sem '/' vão para Gemini."""
+        if self._explicit_provider is not None:
+            return self._explicit_provider
+        if "/" in (model or ""):
+            if config.openrouter_api_key or self.provider == "openrouter":
+                return "openrouter"
+            return self.provider
+        if config.all_gemini_keys():
+            return "gemini"
+        if config.openrouter_api_key:
+            return "openrouter"
+        return self.provider
+
     @measure_call
     async def generate(
         self,
@@ -73,8 +89,18 @@ class LlmClient:
         max_tokens: int = 4000,
         fallback_model: Optional[str] = None
     ) -> str:
-        """Gera texto via o provedor configurado, com retries e fallback resiliente."""
-        if not self.api_key:
+        """Gera texto via o provedor configurado (híbrido por modelo), com retries e fallback resiliente."""
+        effective_provider = self._resolve_provider(model)
+        if self._explicit_api_key is not None:
+            effective_key = self._explicit_api_key
+        elif effective_provider == "gemini":
+            chaves = config.all_gemini_keys()
+            effective_key = chaves[0] if chaves else None
+        else:
+            effective_key = config.openrouter_api_key
+
+        self._last_had_key = bool(effective_key)
+        if not effective_key:
             # Modo offline / mock quando chave não estiver configurada
             return f"[Modo Offline Heurístico] Síntese gerada para o modelo {model}:\n{prompt[:300]}..."
 
@@ -83,17 +109,20 @@ class LlmClient:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        if self.provider == "gemini":
+        if effective_provider == "gemini":
             return await self._generate_gemini(
                 model, prompt, system_prompt, temperature, max_tokens
             )
 
+        openrouter_base = self.base_url if (self._explicit_provider == "openrouter" or self.provider != "gemini") else "https://openrouter.ai/api/v1"
         return await self._call_openrouter(
             model=model,
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
             fallback_model=fallback_model,
+            api_key=effective_key,
+            base_url=openrouter_base,
         )
 
     async def _call_openrouter(

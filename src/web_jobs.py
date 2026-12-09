@@ -242,6 +242,10 @@ class GeneratePaperRequest(BaseModel):
     gerar_docx: bool = Field(True, description="Compilar saída em DOCX ABNT")
     gerar_figura_metodologica: bool = Field(False, description="Gerar diagrama metodológico SVG")
     book_id: Optional[str] = Field(None, description="ID opcional de obra do acervo para consulta dirigida")
+    perfil_modelos: Optional[Literal["equilibrado", "maximo", "economico"]] = Field(
+        None,
+        description="Perfil de modelos por agente ('equilibrado', 'maximo' ou 'economico')",
+    )
 
 
 class GenerateBatchRequest(BaseModel):

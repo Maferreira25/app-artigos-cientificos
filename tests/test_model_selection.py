@@ -95,3 +95,31 @@ async def test_catalog_filters_and_handles_provider_failure(monkeypatch):
     with pytest.raises(HTTPException) as failure:
         await model_selection.available_models()
     assert failure.value.status_code == 503
+
+
+
+@pytest.mark.asyncio
+async def test_model_profiles_applied_per_request_in_generate_and_improve(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "jobs_db_path", tmp_path / "jobs.db")
+    monkeypatch.setattr(config, "drafts_dir", tmp_path / "drafts")
+    monkeypatch.setattr(web, "criar_job", lambda **kwargs: "job-perfil")
+    captured = []
+
+    async def fake_gen(job_id, req):
+        captured.append(("gen", model_for("writer"), model_for("defense"), model_for("supervisor")))
+
+    async def fake_imp(job_id, *args, **kwargs):
+        captured.append(("imp", model_for("writer"), model_for("defense"), model_for("supervisor")))
+
+    monkeypatch.setattr(web, "executar_job_geracao", fake_gen)
+    monkeypatch.setattr(web, "executar_job_melhoria", fake_imp)
+    async with client() as api:
+        r1 = await api.post("/api/generate", json={"titulo": "Pesquisa X", "tema": "Direito Digital", "perfil_modelos": "maximo"})
+        assert r1.is_success
+        r2 = await api.post(
+            "/api/improve",
+            data={"texto_colado": "Texto suficientemente longo para passar na validação mínima do endpoint.", "perfil_modelos": "economico"},
+        )
+        assert r2.is_success
+    assert captured[0] == ("gen", "anthropic/claude-fable-5.2", "openai/gpt-5.4", "anthropic/claude-opus-5.5")
+    assert captured[1] == ("imp", "deepseek/deepseek-v4-pro", "openai/gpt-5-mini", "deepseek/deepseek-v4-pro")

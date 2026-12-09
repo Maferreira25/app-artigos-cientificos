@@ -17,11 +17,52 @@ ROLES = {
 QUALITIES = {
     "openai/gpt-6.2-astra": "Raciocínio aprofundado para problemas científicos exigentes.",
     "openai/gpt-6.2-sol": "Versatilidade e eficiência em tarefas do dia a dia.",
-    "anthropic/claude-fable-5.2": "Raciocínio em problemas técnicos complexos.",
+    "anthropic/claude-fable-5.2": "Teto máximo para redação científica densa e raciocínio complexo.",
+    "anthropic/claude-opus-5.5": "Alta qualidade em prosa acadêmica, síntese doutrinária e revisão.",
     "anthropic/claude-sonnet-5.5": "Execução de tarefas com objetivos e limites bem definidos.",
     "google/gemini-4-neon": "Rapidez em tarefas que exigem várias etapas.",
+    "google/gemini-4-carbon": "Contexto longo (1M) com raciocínio avançado da família Gemini.",
+    "openai/gpt-5.4": "Banca examinadora rigorosa de família distinta para auditoria.",
+    "openai/gpt-5-mini": "Auditoria crítica rápida e econômica.",
+    "deepseek/deepseek-v4-pro": "Ótimo custo-benefício em extração, metodologia e estruturação.",
     "anthropic/claude-sonnet-4.6": "Elaboração e revisão de documentos em várias rodadas.",
 }
+MODEL_PROFILES: dict[str, dict[str, str]] = {
+    "equilibrado": {
+        "research_advisor": "anthropic/claude-opus-5.5",
+        "supervisor": "deepseek/deepseek-v4-pro",
+        "literature": "deepseek/deepseek-v4-pro",
+        "methodology": "deepseek/deepseek-v4-pro",
+        "writer": "anthropic/claude-opus-5.5",
+        "defense": "openai/gpt-5.4",
+    },
+    "maximo": {
+        "research_advisor": "anthropic/claude-fable-5.2",
+        "supervisor": "anthropic/claude-opus-5.5",
+        "literature": "deepseek/deepseek-v4-pro",
+        "methodology": "deepseek/deepseek-v4-pro",
+        "writer": "anthropic/claude-fable-5.2",
+        "defense": "openai/gpt-5.4",
+    },
+    "economico": {
+        "research_advisor": "anthropic/claude-sonnet-5.5",
+        "supervisor": "deepseek/deepseek-v4-pro",
+        "literature": "deepseek/deepseek-v4-pro",
+        "methodology": "deepseek/deepseek-v4-pro",
+        "writer": "deepseek/deepseek-v4-pro",
+        "defense": "openai/gpt-5-mini",
+    },
+}
+
+
+def apply_model_profile(perfil: str | None) -> None:
+    """Sobrepõe os modelos do contexto atual conforme o perfil escolhido na execução."""
+    chave = (perfil or "").strip().lower()
+    if chave not in MODEL_PROFILES:
+        return
+    atual = dict(selected_models.get() or {})
+    atual.update(MODEL_PROFILES[chave])
+    selected_models.set(atual)
 CATALOG_URL = "https://openrouter.ai/api/v1/models"
 router = APIRouter(prefix="/api/config/models")
 
@@ -67,7 +108,8 @@ async def options():
         catalog = {}
         warning = exc.detail
     return {"roles": ROLES, "current": {role: model_for(role) for role in ROLES},
-            "options": catalog, "warning": warning, "provider": config.llm_provider}
+            "options": catalog, "profiles": MODEL_PROFILES,
+            "warning": warning, "provider": config.llm_provider}
 
 
 class ModelChanges(BaseModel):

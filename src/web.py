@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from src.config import config, model_for
 from src.books_catalog import BooksCatalogService, MAX_PDF_BYTES
 from src.importer import PdfExtractionError
-from src.model_selection import ROLES, router as models_router, use_model_preferences
+from src.model_selection import ROLES, apply_model_profile, router as models_router, use_model_preferences
 from src.agents.research_advisor import Consultation, Guidance, advise
 from src.workshop import router as workshop_router
 from src.schemas import TipoDocumentoEnum
@@ -282,6 +282,7 @@ def get_book_upload_status(book_id: str):
 async def start_generate_paper(req: GeneratePaperRequest, background_tasks: BackgroundTasks):
     """Inicia um job assíncrono para gerar um novo paper/tese do zero."""
     _validar_book_id_selecionado(req.book_id)
+    apply_model_profile(req.perfil_modelos)
     job_id = criar_job(
         mode="GENERATE",
         titulo=req.titulo,
@@ -341,9 +342,11 @@ async def start_improve_paper(
     threshold: float = Form(85.0),
     gerar_pdf: bool = Form(True),
     gerar_docx: bool = Form(True),
+    perfil_modelos: Optional[str] = Form(None),
 ):
     """Inicia um job assíncrono para revisar e aprimorar um paper existente (upload ou texto)."""
     config.ensure_directories()
+    apply_model_profile(perfil_modelos)
 
     if arquivo and arquivo.filename:
         ext = Path(arquivo.filename).suffix.lower()
@@ -383,6 +386,7 @@ async def start_improve_paper(
             "gerar_pdf": gerar_pdf,
             "gerar_docx": gerar_docx,
             "tipo_documento": tipo_documento.value,
+            "perfil_modelos": perfil_modelos,
         },
     )
     background_tasks.add_task(
