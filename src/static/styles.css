@@ -1,0 +1,118 @@
+/* Classes extraídas dos estilos inline de index.html */
+.form-stack-spaced { margin-top: 1.25rem; }
+.flex-row-wrap-gap-sm { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.flex-row-gap-sm { display: flex; gap: 0.5rem; align-items: center; }
+.flex-row-gap-xs { display: flex; gap: 0.4rem; }
+.flex-row-between-center { display: flex; justify-content: space-between; align-items: center; }
+.flex-row-between-start { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.flex-col-gap-sm { display: flex; flex-direction: column; gap: 0.5rem; }
+.flex-col-gap-md { display: flex; flex-direction: column; gap: 0.75rem; }
+.flex-col-gap-xs { display: flex; flex-direction: column; gap: 0.3rem; }
+.flex-col-gap-batch { display: flex; flex-direction: column; gap: 0.55rem; }
+
+.book-search-field { flex: 1; min-width: 200px; }
+.book-selected-badge {
+  margin-top: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8rem;
+}
+.book-search-results {
+  margin-top: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 180px;
+  overflow: auto;
+  background: var(--surface);
+}
+.book-upload-panel {
+  padding: 0.85rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.book-upload-label { margin-bottom: 0.4rem; }
+.book-upload-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.status-text-sm { font-size: 0.78rem; color: var(--ink-secondary); }
+.status-text-md { font-size: 0.8rem; color: var(--ink-secondary); }
+.status-text-md-mb { font-size: 0.8rem; color: var(--ink-secondary); margin-bottom: 0.5rem; }
+.checkbox-inline-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  margin-bottom: 0.5rem;
+}
+
+.improve-dropzone {
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  padding: 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  background: var(--surface-card);
+}
+.dropzone-title { font-weight: 700; font-size: 0.9rem; }
+.dropzone-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }
+.dropzone-file-pill { margin-top: 0.5rem; font-weight: 700; color: var(--primary); }
+
+.history-header { margin-bottom: 1rem; }
+.history-title { font-size: 1.1rem; font-weight: 800; }
+.history-subtitle { font-size: 0.75rem; color: var(--muted); }
+.history-empty-loading { padding: 1.5rem; color: var(--muted); }
+
+.batch-panel {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.batch-panel-heading { font-size: 0.95rem; font-weight: 800; }
+.batch-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+.batch-status { font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+.batch-form { margin-top: 0.8rem; }
+.batch-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.7rem; }
+.batch-progress-wrap { margin-top: 0.8rem; }
+.batch-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  margin-bottom: 0.35rem;
+}
+.batch-progress-track {
+  height: 8px;
+  background: var(--bg-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.batch-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+.batch-job-list { margin-top: 0.65rem; }
+
+.res-box-title { font-size: 0.95rem; font-weight: 800; color: var(--ink); }
+.res-box-summary { font-size: 0.75rem; color: var(--ink-secondary); margin-top: 0.25rem; }
+.res-download-links { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.res-sources-summary {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.modal-reader-books { max-width: 760px; }
+.books-search-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.books-pagination-row { margin-top: 0.85rem; }

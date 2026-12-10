@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
   <style>
     /* ==========================================================================
        STRICTOSENSU ENTERPRISE ACADEMIC THEME
@@ -1651,7 +1652,7 @@
             </div>
 
             <!-- Formulário -->
-            <form id="form-generate" class="form-stack" style="margin-top: 1.25rem;" onsubmit="handleGenerateSubmit(event)">
+            <form id="form-generate" class="form-stack form-stack-spaced" onsubmit="handleGenerateSubmit(event)">
               <div class="form-group">
                 <label class="form-label">
                   <span class="label-with-icon">
@@ -1766,34 +1767,34 @@
                   <span class="form-hint">Opcional</span>
                 </label>
                 <input type="hidden" id="gen-book-id" value="" />
-                <div style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
-                  <input type="text" id="book-search-input" class="form-input" style="flex:1; min-width:200px;" placeholder="Buscar por título ou autor no acervo..." oninput="searchBooksInline(this.value)" />
+                <div class="flex-row-wrap-gap-sm">
+                  <input type="text" id="book-search-input" class="form-input book-search-field" placeholder="Buscar por título ou autor no acervo..." oninput="searchBooksInline(this.value)" />
                   <button type="button" class="btn-dl" id="btn-open-books-modal" onclick="openBooksModal(this)">Ver todos os livros indexados</button>
                   <button type="button" class="btn-dl hidden" id="btn-clear-book" onclick="clearSelectedBook()">Remover seleção</button>
                 </div>
-                <div id="book-selected-badge" class="hidden" aria-live="polite" style="margin-top:.45rem; padding:.5rem .75rem; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); font-size:.8rem;"></div>
-                <div id="book-search-results" class="hidden" style="margin-top:.35rem; border:1px solid var(--border); border-radius:8px; max-height:180px; overflow:auto; background:var(--surface);"></div>
+                <div id="book-selected-badge" class="hidden book-selected-badge" aria-live="polite"></div>
+                <div id="book-search-results" class="hidden book-search-results"></div>
                 <span class="form-hint">ⓘ A pesquisa obrigatória na web e no acervo geral ocorre em todos os casos, com ou sem livro indicado.</span>
               </div>
 
-              <div class="form-group" id="book-upload-panel" style="padding:.85rem; border:1px dashed var(--border); border-radius:10px;">
-                <div class="form-label" style="margin-bottom:.4rem;">
+              <div class="form-group book-upload-panel" id="book-upload-panel">
+                <div class="form-label book-upload-label">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                     <span>Adicionar livro em PDF</span>
                   </span>
                   <span class="form-hint">Cadastro reutilizável</span>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-bottom:.5rem;">
+                <div class="book-upload-grid">
                   <input type="file" id="book-pdf-file" accept=".pdf,application/pdf" class="form-input" aria-label="Arquivo PDF do livro" />
                   <input type="text" id="book-pdf-edition" class="form-input" placeholder="Edição / Ano (ex: 4ª ed. 2024)" aria-label="Edição do livro" />
                   <input type="text" id="book-pdf-title" class="form-input" placeholder="Título da obra (confirme ou ajuste)" aria-label="Título do livro" />
                   <input type="text" id="book-pdf-author" class="form-input" placeholder="Autoria" aria-label="Autoria do livro" />
                 </div>
-                <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+                <div class="flex-row-wrap-gap-sm">
                   <button type="button" class="btn-dl" id="btn-upload-book" onclick="uploadBookPdf()">Enviar PDF para o acervo</button>
                   <button type="button" class="btn-dl hidden" id="btn-use-uploaded-book" onclick="useLastUploadedBook()">Usar neste artigo</button>
-                  <span id="book-upload-status" role="status" aria-live="polite" style="font-size:.78rem; color:var(--ink-secondary);"></span>
+                  <span id="book-upload-status" role="status" aria-live="polite" class="status-text-sm"></span>
                 </div>
               </div>
 
@@ -1810,13 +1811,13 @@
               </div>
 
               <!-- Controles de Configuração Integrados -->
-              <label style="display:flex; align-items:center; gap:.5rem; font-size:.78rem; color:var(--ink-secondary); margin-bottom:.5rem;">
+              <label class="checkbox-inline-note">
                 <input type="checkbox" id="gen-figure">
                 Gerar diagrama metodológico auditável (SVG)
               </label>
               <input type="hidden" id="gen-threshold" value="85.0" />
-              <input type="checkbox" id="gen-pdf" checked style="display:none;" />
-              <input type="checkbox" id="gen-docx" checked style="display:none;" />
+              <input type="checkbox" id="gen-pdf" checked class="hidden" />
+              <input type="checkbox" id="gen-docx" checked class="hidden" />
 
               <!-- Botão Principal de Submissão -->
               <button type="submit" class="btn-submit-hero" id="btn-submit-generate">
@@ -1840,7 +1841,7 @@
               </div>
             </div>
 
-            <form id="form-improve" class="form-stack" style="margin-top: 1.25rem;" onsubmit="handleImproveSubmit(event)">
+            <form id="form-improve" class="form-stack form-stack-spaced" onsubmit="handleImproveSubmit(event)">
               <div class="form-group">
                 <label class="form-label"><span>Formato Alvo da Obra Refatorada *</span></label>
                 <div class="doctype-selector">
@@ -1863,12 +1864,12 @@
 
               <div class="form-group">
                 <label class="form-label" for="imp-file"><span>Upload do Manuscrito (.pdf, .docx, .md, .txt)</span></label>
-                <div class="dropzone" id="improve-dropzone" style="border: 2px dashed var(--border); border-radius: 8px; padding: 1.5rem; text-align: center; cursor: pointer; background: var(--surface-card);" onclick="document.getElementById('imp-file').click()">
-                  <div style="font-weight: 700; font-size: 0.9rem;">Selecione um arquivo ou arraste seu paper aqui</div>
-                  <div style="font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem;">Suporta PDF, DOCX, Markdown e TXT (até 25MB)</div>
-                  <div id="imp-file-pill" class="hidden" style="margin-top: 0.5rem; font-weight: 700; color: var(--primary);"></div>
+                <div class="dropzone improve-dropzone" id="improve-dropzone" onclick="document.getElementById('imp-file').click()">
+                  <div class="dropzone-title">Selecione um arquivo ou arraste seu paper aqui</div>
+                  <div class="dropzone-subtitle">Suporta PDF, DOCX, Markdown e TXT (até 25MB)</div>
+                  <div id="imp-file-pill" class="hidden dropzone-file-pill"></div>
                 </div>
-                <input type="file" id="imp-file" accept=".pdf,.docx,.md,.txt,.markdown" style="display:none;" onchange="handleFileSelect(this)" />
+                <input type="file" id="imp-file" accept=".pdf,.docx,.md,.txt,.markdown" class="hidden" onchange="handleFileSelect(this)" />
               </div>
 
               <div class="form-group">
@@ -1894,8 +1895,8 @@
               </div>
 
               <input type="hidden" id="imp-threshold" value="85.0" />
-              <input type="checkbox" id="imp-pdf" checked style="display:none;" />
-              <input type="checkbox" id="imp-docx" checked style="display:none;" />
+              <input type="checkbox" id="imp-pdf" checked class="hidden" />
+              <input type="checkbox" id="imp-docx" checked class="hidden" />
 
               <button type="submit" class="btn-submit-hero" id="btn-submit-improve">
                 <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
@@ -1906,40 +1907,40 @@
 
           <!-- ABA 3: HISTÓRICO & ACERVO GERADO -->
           <div id="tab-panel-history" class="hidden">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+            <div class="flex-row-between-center history-header">
               <div>
-                <h3 style="font-size:1.1rem; font-weight:800;">Histórico de Trabalhos e Dossiês</h3>
-                <p style="font-size:0.75rem; color:var(--muted);">Download imediato de artigos e teses em PDF (ABNT), DOCX e Markdown.</p>
+                <h3 class="history-title">Histórico de Trabalhos e Dossiês</h3>
+                <p class="history-subtitle">Download imediato de artigos e teses em PDF (ABNT), DOCX e Markdown.</p>
               </div>
               <button type="button" class="btn-dl" onclick="loadHistory()">Atualizar Acervo</button>
             </div>
-            <section id="batch-panel" style="background:var(--surface-card); border:1px solid var(--border); border-radius:10px; padding:1rem; margin-bottom:1rem;">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem;">
+            <section id="batch-panel" class="batch-panel">
+              <div class="flex-row-between-start">
                 <div>
-                  <h4 style="font-size:0.95rem; font-weight:800;">Geração em lote</h4>
-                  <p style="font-size:0.75rem; color:var(--muted); margin-top:0.2rem;">Prepare até 10 artigos ou projetos e acompanhe o progresso agregado.</p>
+                  <h4 class="batch-panel-heading">Geração em lote</h4>
+                  <p class="batch-subtitle">Prepare até 10 artigos ou projetos e acompanhe o progresso agregado.</p>
                 </div>
-                <span id="batch-status" style="font-family:var(--font-mono); font-size:0.68rem; color:var(--muted);">Pronto</span>
+                <span id="batch-status" class="batch-status">Pronto</span>
               </div>
-              <form id="batch-form" onsubmit="handleBatchSubmit(event)" style="margin-top:0.8rem;">
-                <div id="batch-items" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.7rem;">
+              <form id="batch-form" onsubmit="handleBatchSubmit(event)" class="batch-form">
+                <div id="batch-items" class="flex-col-gap-batch"></div>
+                <div class="batch-actions">
                   <button type="button" class="btn-dl" onclick="addBatchItem()">Adicionar item</button>
                   <button type="submit" class="btn-dl pdf-highlight" id="btn-submit-batch">Iniciar lote</button>
                 </div>
               </form>
-              <div id="batch-progress" class="hidden" style="margin-top:0.8rem;">
-                <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--ink-secondary); margin-bottom:0.35rem;">
+              <div id="batch-progress" class="hidden batch-progress-wrap">
+                <div class="batch-progress-meta">
                   <span id="batch-progress-label">Aguardando...</span><strong id="batch-progress-value">0%</strong>
                 </div>
-                <div style="height:8px; background:var(--bg-subtle); border-radius:999px; overflow:hidden;">
-                  <div id="batch-progress-bar" style="height:100%; width:0%; background:var(--primary); transition:width .25s ease;"></div>
+                <div class="batch-progress-track">
+                  <div id="batch-progress-bar" class="batch-progress-fill"></div>
                 </div>
-                <div id="batch-job-list" style="display:flex; flex-direction:column; gap:0.3rem; margin-top:0.65rem;"></div>
+                <div id="batch-job-list" class="flex-col-gap-xs batch-job-list"></div>
               </div>
             </section>
-            <div id="history-container" style="display:flex; flex-direction:column; gap:0.75rem;">
-              <div style="padding: 1.5rem; color: var(--muted);">Carregando acervo acadêmico...</div>
+            <div id="history-container" class="flex-col-gap-md">
+              <div class="history-empty-loading">Carregando acervo acadêmico...</div>
             </div>
           </div>
 
@@ -2006,10 +2007,10 @@
 
           <!-- Resultado Final e Downloads -->
           <div id="job-result-box" class="result-banner hidden">
-            <h3 id="res-box-title" style="font-size:0.95rem; font-weight:800; color:var(--ink);">Homologação Concluída</h3>
-            <p id="res-box-summary" style="font-size:0.75rem; color:var(--ink-secondary); margin-top:0.25rem;"></p>
-            <div class="download-actions" id="res-download-links" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.75rem;"></div>
-            <div id="res-sources-summary" class="hidden" style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border); font-size:0.78rem; color:var(--ink-secondary);"></div>
+            <h3 id="res-box-title" class="res-box-title">Homologação Concluída</h3>
+            <p id="res-box-summary" class="res-box-summary"></p>
+            <div class="download-actions res-download-links" id="res-download-links"></div>
+            <div id="res-sources-summary" class="hidden res-sources-summary"></div>
           </div>
         </aside>
 
@@ -2025,8 +2026,8 @@
   <div class="modal-reader">
     <div class="modal-header">
       <h3 id="reader-title">Leitor Acadêmico</h3>
-      <div style="display:flex; gap:0.5rem; align-items:center;">
-        <div id="reader-dl-buttons" style="display:flex; gap:0.4rem;"></div>
+      <div class="flex-row-gap-sm">
+        <div id="reader-dl-buttons" class="flex-row-gap-xs"></div>
         <button type="button" class="btn-dl" onclick="closeReader()">Fechar</button>
       </div>
     </div>
@@ -2036,20 +2037,20 @@
 
 <!-- Modal Catálogo de Livros Indexados -->
 <div class="modal-backdrop" id="books-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="books-modal-title" onclick="if(event.target === this) closeBooksModal()">
-  <div class="modal-reader" style="max-width:760px;">
+  <div class="modal-reader modal-reader-books">
     <div class="modal-header">
       <h3 id="books-modal-title">Livros Indexados no Acervo</h3>
       <button type="button" class="btn-dl" id="books-modal-close" onclick="closeBooksModal()">Fechar</button>
     </div>
     <div class="modal-body">
-      <div style="display:flex; gap:.5rem; margin-bottom:.75rem;">
+      <div class="books-search-row">
         <input type="text" id="books-modal-search" class="form-input" placeholder="Filtrar opcionalmente por título ou autor..." oninput="loadBooksModalPage(1)" aria-label="Filtrar livros indexados" />
       </div>
-      <div id="books-modal-status" role="status" aria-live="polite" style="font-size:.8rem; color:var(--ink-secondary); margin-bottom:.5rem;"></div>
-      <div id="books-modal-list" style="display:flex; flex-direction:column; gap:.5rem;"></div>
-      <div id="books-modal-pagination" style="display:flex; justify-content:space-between; align-items:center; margin-top:.85rem;">
+      <div id="books-modal-status" role="status" aria-live="polite" class="status-text-md-mb"></div>
+      <div id="books-modal-list" class="flex-col-gap-sm"></div>
+      <div id="books-modal-pagination" class="flex-row-between-center books-pagination-row">
         <button type="button" class="btn-dl" id="books-prev-page" onclick="changeBooksModalPage(-1)">Anterior</button>
-        <span id="books-page-info" style="font-size:.8rem; color:var(--ink-secondary);"></span>
+        <span id="books-page-info" class="status-text-md"></span>
         <button type="button" class="btn-dl" id="books-next-page" onclick="changeBooksModalPage(1)">Próxima</button>
       </div>
     </div>

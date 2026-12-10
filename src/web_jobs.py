@@ -537,8 +537,6 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
             )
             scores = [p.score_global for p in state.pareceres_gates.values()]
             score_medio = round(sum(scores) / len(scores), 2) if scores else 0.0
-            avisos_citacoes = relatorio.get("avisos_citacoes_humano", [])
-            avisos_dados_externos = relatorio.get("avisos_dados_externos_humano", [])
             titulo = state.titulo
             tema = state.tema
             status_geral = state.status_geral
