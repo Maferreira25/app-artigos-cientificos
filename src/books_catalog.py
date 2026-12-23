@@ -211,10 +211,9 @@ class BooksCatalogService:
         )
 
     def _supabase_write_client(self) -> httpx.Client:
-        headers = {
-            "apikey": self.supabase_write_key,
-            "Authorization": f"Bearer {self.supabase_write_key}",
-        }
+        headers = {"apikey": self.supabase_write_key}
+        if not self.supabase_write_key.startswith(("sb_publishable_", "sb_secret_")):
+            headers["Authorization"] = f"Bearer {self.supabase_write_key}"
         return httpx.Client(headers=headers, timeout=30.0, transport=self._supabase_transport)
 
     def _gerar_embedding_768(self, texto: str) -> Optional[List[float]]:
