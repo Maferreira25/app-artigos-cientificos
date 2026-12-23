@@ -164,7 +164,7 @@ Para eliminar o vazamento de logs de operação do RAG, comandos de prompt e res
 ## 8. Estrutura do Repositório
 
 ```text
-c:\App_Artigos_Cientificos\
+d:\App_Artigos_Cientificos\
 ├── corpus/                 # Acervo local de precedentes RAG em Markdown + YAML
 ├── docs/                   # Documentação técnica e manuais de engenharia
 │   ├── especificacao_tecnica_strictosensu.md

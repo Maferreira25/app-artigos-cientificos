@@ -2,7 +2,7 @@
 
 ## REGISTRO CONTÍNUO EM MEMORIA.MD (OBRIGATÓRIO)
 Toda e qualquer alteração no código-fonte, correção de bugs, implementação de novas features ou melhorias de interface realizada neste repositório DEVE ser sumariada e salva no arquivo:
-`c:\App_Artigos_Cientificos\docs\memoria.md`
+`d:\App_Artigos_Cientificos\docs\memoria.md`
 
 ### Formato do Registro no docs/memoria.md:
 ```markdown

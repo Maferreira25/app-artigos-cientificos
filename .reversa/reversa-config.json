@@ -1,12 +1,5 @@
 {
   "version": 1,
   "allowLegacyEdits": true,
-  "allowedPaths": [
-    "pyproject.toml",
-    "src/**",
-    "tests/**",
-    ".env",
-    ".env.example",
-    "README.md"
-  ]
+  "allowedPaths": []
 }

@@ -105,7 +105,7 @@ Este pipeline resolve as três principais falhas de LLMs genéricos no meio acad
 
 ## 4. Requisitos Não Funcionais e Restrições Técnicas
 
-- **Execução Local:** O código opera integralmente no ambiente local (`c:\App_Artigos_Cientificos`), conectando-se a endpoints MCP via HTTP/HTTPS JSON-RPC 2.0.
+- **Execução Local:** O código opera integralmente no ambiente local (`d:\App_Artigos_Cientificos`), conectando-se a endpoints MCP via HTTP/HTTPS JSON-RPC 2.0.
 - **Resiliência a Falhas de Conexão:** Timeout configurável, tratamento de retries e fallbacks de tools de busca.
 - **Armazenamento Transparente:** Textos e referências gravados em Markdown legível e auditável pelo usuário.
 - **Zero Tool Leakage:** Nenhuma cadeia de depuração, parâmetro de busca bruto ou log de chamada de API pode estar presente nos arquivos finais (.md, .pdf, .docx).
