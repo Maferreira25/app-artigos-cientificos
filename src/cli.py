@@ -55,7 +55,7 @@ def run(
     ))
 
     async def _exec():
-        orchestrator = AcademicPipelineOrchestrator(threshold=threshold)
+        orchestrator = AcademicPipelineOrchestrator(threshold=threshold, max_gate_retries=2)
         console.print("[cyan]Iniciando orquestração autônoma com os modelos OpenRouter...[/cyan]")
         state = await orchestrator.executar_pipeline_completo(titulo=titulo, tema=tema, idioma=idioma)
         return state

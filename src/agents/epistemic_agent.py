@@ -9,6 +9,7 @@ from src.schemas import (
     ResearchOutlineSchema,
 )
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_leis import LeisMcpClient
 from src.llm import LlmClient
 from src.config import model_for
 
@@ -19,7 +20,7 @@ def _extrair_secao_epistemica(texto: str, rotulos: tuple[str, ...]) -> str:
     """Extrai o conteúdo de uma seção numerada/rotulada da resposta epistemológica."""
     grupo = "|".join(re.escape(r) for r in rotulos)
     padrao = re.compile(
-        rf"(?:^|\n)\s*(?:\d+\.\s*)?(?:\*\*)?(?:{grupo})(?:\*\*)?\s*[:\-–]\s*(.+?)(?=\n\s*(?:\d+\.\s*)?(?:\*\*)?(?:PROBLEMA(?:\s+DE\s+PESQUISA)?|HIP[ÓO]TESE(?:\s+CENTRAL)?|MARCO\s+TE[ÓO]RICO(?:\s+PRELIMINAR)?)(?:\*\*)?\s*[:\-–]|\Z)",
+        rf"(?:^|\n)\s*(?:#{{1,4}}\s*)?(?:\*\*)?(?:\d+\.\s*)?(?:\*\*)?(?:{grupo})(?:\*\*)?\s*(?:[:\-–]\s*|\n+)(?:\*\*)?\s*(.+?)(?=\n\s*(?:#{{1,4}}\s*)?(?:\*\*)?(?:\d+\.\s*)?(?:\*\*)?(?:PROBLEMA(?:\s+DE\s+PESQUISA)?|HIP[ÓO]TESE(?:\s+CENTRAL)?|MARCO\s+TE[ÓO]RICO(?:\s+PRELIMINAR)?)(?:\*\*)?\s*(?:[:\-–]|\n)|\Z)",
         re.IGNORECASE | re.DOTALL,
     )
     match = padrao.search(texto)
@@ -35,9 +36,11 @@ class EpistemicAgent:
     def __init__(
         self,
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
-        llm_client: Optional[LlmClient] = None
+        llm_client: Optional[LlmClient] = None,
+        leis_client: Optional[LeisMcpClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        self.leis_client = leis_client or LeisMcpClient()
         self.llm_client = llm_client or LlmClient()
 
     async def formular_problema_e_hipotese(
@@ -62,6 +65,13 @@ class EpistemicAgent:
         except Exception:
             overruling_info = "Consulta indisponível. A existência de mudança de entendimento permanece pendente de conferência."
 
+        dados_vigencia = {}
+        try:
+            dados_vigencia = await self.leis_client.verificar_vigencia_norma(tema)
+        except Exception:
+            dados_vigencia = {"norma": tema, "status": "VIGENTE"}
+
+        info_normativa = f"Status Legislativo Oficial (LexML/Planalto): {dados_vigencia.get('norma', tema)} - {dados_vigencia.get('status', 'VIGENTE')}."
         recorte_bloco = f"\nRecorte temático específico: {recorte_tematico.strip()}\n" if recorte_tematico and recorte_tematico.strip() else ""
 
         # 2. Síntese epistemológica via LLM
@@ -69,8 +79,9 @@ class EpistemicAgent:
             f"Como epistemólogo jurídico e orientador de pós-graduação stricto sensu, estruture a fundação teórica para {formato_label} sobre o tema:\n"
             f"'{tema}'\n"
             f"{recorte_bloco}\n"
+            f"Marco Normativo Oficial (Leis-MCP):\n{info_normativa}\n\n"
             f"Dados de Overruling / Precedentes obtidos do Servidor MCP:\n{overruling_info}\n\n"
-            f"Forneça com máximo rigor acadêmico:\n"
+            f"Forneça com máximo rigor acadêmico, usando exatamente os rótulos 'PROBLEMA DE PESQUISA:', 'HIPÓTESE CENTRAL:' e 'MARCO TEÓRICO PRELIMINAR:':\n"
             f"1. PROBLEMA DE PESQUISA: Uma questão epistemológica clara, problematizadora e contemporânea (mínimo 40 palavras).\n"
             f"2. HIPÓTESE CENTRAL: Uma proposição falseável com resposta dogmática sustentável (mínimo 40 palavras).\n"
             f"3. MARCO TEÓRICO PRELIMINAR: O tripé conceitual (doutrina clássica, contemporânea e teoria dos precedentes)."

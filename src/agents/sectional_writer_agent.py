@@ -3,6 +3,8 @@ import re
 from typing import Optional, Any, List
 from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum, ArtigoCientificoPesquisadoSchema
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_leis import LeisMcpClient
+from src.mcp_international import InternationalLegalMcpClient
 from src.llm import LlmClient
 from src.config import model_for
 from src.sanitizer import sanitizar_texto_academico
@@ -16,9 +18,13 @@ class SectionalWriterAgent:
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
         llm_client: Optional[LlmClient] = None,
         rag_store: Optional[Any] = None,
-        web_researcher: Optional[AcademicWebResearcher] = None
+        web_researcher: Optional[AcademicWebResearcher] = None,
+        leis_client: Optional[LeisMcpClient] = None,
+        international_client: Optional[InternationalLegalMcpClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        self.leis_client = leis_client or LeisMcpClient()
+        self.international_client = international_client or InternationalLegalMcpClient()
         self.llm_client = llm_client or LlmClient()
         self.rag_store = rag_store
         self.web_researcher = web_researcher or AcademicWebResearcher()
@@ -164,11 +170,18 @@ class SectionalWriterAgent:
             texto_cap1 = self._gerar_secao_1_profunda(state, tema, is_tese)
 
         # 3. Redação da Seção 2 (Desenvolvimento/Marco Teórico e Doutrina Web)
+        dispositivo_oficial = ""
+        try:
+            dispositivo_oficial = await self.leis_client.consultar_dispositivo_legal(tema, "19")
+        except Exception:
+            dispositivo_oficial = ""
+
         prompt_cap2 = (
             f"Como jurista titular e pesquisador de pós-graduação Stricto Sensu (Doutorado em Direito), "
             f"redija a SEÇÃO 2 (Marco Teórico e Confrontação Dialética) para {formato_instrucao} de estrato Qualis A1 sobre:\n'{tema}'\n\n"
             f"Problema: {state.problema_pesquisa}\n"
             f"Hipótese: {state.hipotese}\n"
+            f"Texto Legislativo Oficial (Leis-MCP):\n{dispositivo_oficial}\n\n"
             f"Doutrina e Pesquisas Científicas Contemporâneas:\n{doutrina_web_str}{bloco_livro_prompt}\n\n"
             f"Contexto jurisprudencial: {ementa_oficial[:1500]}\n"
             f"Passagens de precedentes identificados para citação direta:\n{precedentes_identificados}\n\n"
@@ -183,7 +196,12 @@ class SectionalWriterAgent:
             texto_cap2 = await self.llm_client.generate(
                 model=model_for('writer'),
                 prompt=prompt_cap2,
-                system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
+                system_prompt=(
+                    "Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, "
+                    "sofisticação vocabular e exclusivamente em prosa contínua e densa. "
+                    "PROIBIDO clichês artificiais de IA (ex: 'desempenha um papel crucial', 'no cenário em constante evolução', 'divisor de águas'), "
+                    "gerúndios vazios e travessões excessivos. Citações devem seguir a ABNT NBR 10520:2023 em caixa mista (ex: '(Sarmento, 2022)')."
+                ),
                 temperature=0.3,
                 max_tokens=2600,
                 fallback_model="openai/gpt-4o-mini"
@@ -314,13 +332,37 @@ class SectionalWriterAgent:
         try:
             resposta = await self.llm_client.generate(
                 model=model_for('writer'), prompt=prompt_resumos, temperature=0.2,
-                max_tokens=1200, fallback_model="openai/gpt-4o-mini",
+                max_tokens=1400, fallback_model="openai/gpt-4o-mini",
             )
-            dados = json.loads(resposta.strip().removeprefix("```json").removesuffix("```").strip())
+            limpo_json = resposta.strip().removeprefix("```json").removesuffix("```").strip()
+            match_json = re.search(r"\{.*\}", limpo_json, re.DOTALL)
+            if match_json:
+                limpo_json = match_json.group(0)
+            dados = json.loads(limpo_json)
             resumo = sanitizar_texto_academico(dados["resumo"])
             abstract = sanitizar_texto_academico(dados["abstract"])
-            if not 100 <= len(resumo.split()) <= 250 or not 100 <= len(abstract.split()) <= 250:
-                raise ValueError("Resumos fora do intervalo de palavras esperado")
+            if len(resumo.split()) < 100 or len(abstract.split()) < 100:
+                resposta2 = await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=(
+                        f"{prompt_resumos}\n\nATENÇÃO: Na tentativa anterior o resumo ou abstract ficou com menos de 100 palavras. "
+                        "Garanta que TANTO 'resumo' QUANTO 'abstract' tenham entre 130 e 210 palavras."
+                    ),
+                    temperature=0.2, max_tokens=1400, fallback_model="openai/gpt-4o-mini",
+                )
+                limpo2 = resposta2.strip().removeprefix("```json").removesuffix("```").strip()
+                m2 = re.search(r"\{.*\}", limpo2, re.DOTALL)
+                if m2:
+                    limpo2 = m2.group(0)
+                dados2 = json.loads(limpo2)
+                resumo = sanitizar_texto_academico(dados2["resumo"])
+                abstract = sanitizar_texto_academico(dados2["abstract"])
+            if len(resumo.split()) < 100 or len(abstract.split()) < 100:
+                raise ValueError("Resumos abaixo do mínimo de 100 palavras")
+            if len(resumo.split()) > 250:
+                resumo = " ".join(resumo.split()[:250]).rsplit(".", 1)[0] + "."
+            if len(abstract.split()) > 250:
+                abstract = " ".join(abstract.split()[:250]).rsplit(".", 1)[0] + "."
             percentuais_documentados = set(re.findall(r"\d+(?:[.,]\d+)?\s*%", secoes))
             percentuais_resumos = set(re.findall(r"\d+(?:[.,]\d+)?\s*%", resumo + " " + abstract))
             if percentuais_resumos - percentuais_documentados:
@@ -351,6 +393,67 @@ class SectionalWriterAgent:
                 "Fundamental Rights"
             ]
 
+        return state
+
+    async def revisar_conforme_banca(
+        self,
+        state: DocumentoAcademicoState,
+        diretrizes: str,
+    ) -> DocumentoAcademicoState:
+        """Revisa as seções do manuscrito atendendo às diretrizes da banca examinadora."""
+        if not diretrizes or not getattr(self.llm_client, "api_key", None) or not state.capitulos:
+            return state
+
+        doutrina_web_str = self._formatar_doutrina_pesquisada(state.artigos_pesquisados_web)
+        precedentes_str = "\n".join(
+            f"- {p.tribunal} {p.processo} ({p.data_julgamento}): {(p.trecho_fundamentacao or p.ementa or '')[:250]}"
+            for p in state.precedentes_mcp[:6]
+        )
+
+        # Identificar seções específicas apontadas pela banca (ex: S2P3 -> seção 2)
+        secoes_alvo = {int(m) for m in re.findall(r"\bS(\d+)P\d+\b", diretrizes)}
+        tem_erro_citacao_especifico = ("Citação '" in diretrizes) or ("Identificador de evidência" in diretrizes)
+        if not secoes_alvo and not tem_erro_citacao_especifico:
+            # Apontamento genérico de reexecução da banca (ex: falha transitória de JSON) — não reescrever capítulos válidos
+            return state
+        novos_capitulos = {}
+        for idx, (sec_key, sec_texto) in enumerate(state.capitulos.items(), start=1):
+            if secoes_alvo and idx not in secoes_alvo:
+                novos_capitulos[sec_key] = sec_texto
+                continue
+            prompt = (
+                f"Revise pontualmente a seção '{sec_key}' para sanar exclusivamente os apontamentos da Banca Examinadora abaixo, "
+                f"preservando integralmente os demais parágrafos, citações e argumentos válidos.\n\n"
+                f"APONTAMENTOS DA BANCA:\n{diretrizes[:2500]}\n\n"
+                f"FONTES COMPROVADAS DISPONÍVEIS (NÃO INVENTE NENHUMA OUTRA):\n"
+                f"Precedentes MCP:\n{precedentes_str or 'Nenhum precedente específico informado.'}\n"
+                f"Doutrina Web:\n{doutrina_web_str or 'Nenhuma fonte web adicional.'}\n\n"
+                f"TEXTO ATUAL DA SEÇÃO:\n{sec_texto}\n\n"
+                f"REGRAS ESTRITAS:\n"
+                f"- Corrija apenas os trechos apontados pela banca, removendo ou reformulando em tese abstrata qualquer citação, número ou dado sem lastro nas fontes acima.\n"
+                f"- Mantenha prosa dissertativa contínua, densidade acadêmica de doutorado e conformidade ABNT NBR 10520:2023 (caixa mista).\n"
+                f"- Retorne o texto completo da seção revisada (preservando '# {sec_key}' no topo)."
+            )
+            try:
+                revisado = await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=prompt,
+                    system_prompt="Você é um revisor jurídico sênior de periódico Qualis A1. Corrija rigorosamente sem inventar fontes.",
+                    temperature=0.2,
+                    max_tokens=2400,
+                    fallback_model="openai/gpt-4o-mini",
+                )
+                revisado = sanitizar_texto_academico(revisado)
+                if len(revisado.strip()) >= 300:
+                    if not revisado.lstrip().startswith("#"):
+                        revisado = f"# {sec_key}\n\n{revisado.strip()}"
+                    novos_capitulos[sec_key] = revisado
+                else:
+                    novos_capitulos[sec_key] = sec_texto
+            except Exception:
+                novos_capitulos[sec_key] = sec_texto
+
+        state.capitulos = novos_capitulos
         return state
 
     @staticmethod

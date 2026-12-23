@@ -7,6 +7,8 @@ from src.schemas import (
     BookEvidenceSchema,
 )
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_academic import AcademicDiscoveryMcpClient
+from src.mcp_international import InternationalLegalMcpClient
 from src.rag_store import RagStore
 from src.llm import LlmClient
 from src.config import model_for
@@ -24,12 +26,16 @@ class LiteratureReviewAgent:
         llm_client: Optional[LlmClient] = None,
         web_researcher: Optional[AcademicWebResearcher] = None,
         books_catalog: Optional[BooksCatalogService] = None,
+        academic_client: Optional[AcademicDiscoveryMcpClient] = None,
+        international_client: Optional[InternationalLegalMcpClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
         self.rag_store = rag_store or RagStore()
         self.llm_client = llm_client or LlmClient()
         self.web_researcher = web_researcher or AcademicWebResearcher()
         self.books_catalog = books_catalog or BooksCatalogService()
+        self.academic_client = academic_client or AcademicDiscoveryMcpClient()
+        self.international_client = international_client or InternationalLegalMcpClient()
 
     @staticmethod
     def _termos_consulta(tema: str, problema: str) -> List[str]:
@@ -89,6 +95,17 @@ class LiteratureReviewAgent:
         except Exception as exc:
             artigos_web = []
             state.web_pesquisa_pendencia = f"Falha na pesquisa web obrigatória: {exc}"
+
+        # Consulta de jurisprudência convencional da Corte IDH e tratados internacionais
+        try:
+            corte_idh_md = await self.international_client.pesquisar_corte_idh(tema)
+            self.rag_store.salvar_documento(
+                "corte-idh-precedentes",
+                {"id": "corte-idh-precedentes", "tipo": "jurisprudencia_internacional", "tema": tema},
+                corte_idh_md
+            )
+        except Exception:
+            pass
 
         # 2. Busca temática geral no acervo de livros (sem restringir ao livro indicado)
         state.evidencias_acervo_geral = []

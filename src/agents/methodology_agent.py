@@ -1,6 +1,7 @@
 from typing import Optional
 from src.schemas import DocumentoAcademicoState
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_datajud import DataJudMcpClient
 from src.llm import LlmClient
 from src.config import model_for
 from src.sanitizer import sanitizar_texto_academico, converter_dados_jurimetria_em_prosa
@@ -11,9 +12,11 @@ class MethodologyAgent:
     def __init__(
         self,
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
-        llm_client: Optional[LlmClient] = None
+        llm_client: Optional[LlmClient] = None,
+        datajud_client: Optional[DataJudMcpClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        self.datajud_client = datajud_client or DataJudMcpClient()
         self.llm_client = llm_client or LlmClient()
 
     async def definir_metodologia(
@@ -31,7 +34,16 @@ class MethodologyAgent:
         except Exception:
             jurimetria_raw = ""
 
-        jurimetria_prosa = converter_dados_jurimetria_em_prosa(jurimetria_raw, tema)
+        # Coleta de dados jurimétricos nacionais via DataJud CNJ (apenas quando endpoint remoto configurado)
+        dados_cnj_prosa = ""
+        if self.datajud_client.endpoint:
+            try:
+                dados_cnj_prosa = await self.datajud_client.gerar_painel_jurimetria_empirica(tema, tribunal="STJ")
+            except Exception:
+                dados_cnj_prosa = ""
+
+        base_amostral = f"{jurimetria_raw}\n\n{dados_cnj_prosa}".strip()
+        jurimetria_prosa = converter_dados_jurimetria_em_prosa(base_amostral, tema)
 
         state.dados_jurimetria = {
             "tribunal": "STJ",

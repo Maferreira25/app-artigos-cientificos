@@ -1,6 +1,28 @@
 import re
 from typing import List, Dict, Any, Optional
 
+# Siglas jurídicas e institucionais que devem permanecer em CAIXA ALTA nas citações NBR 10520:2023
+SIGLAS_JURIDICAS_CONHECIDAS = {
+    "STJ", "STF", "CNJ", "TJRJ", "TJSP", "TJMG", "TJRS", "TJPR", "TJBA", "TJPE",
+    "TJCE", "TJSC", "TJGO", "TRF", "TRF1", "TRF2", "TRF3", "TRF4", "TRF5", "TRF6",
+    "MPF", "MPT", "OAB", "CF", "CPC", "CPP", "ONU", "CIDH", "OEA", "OMS", "IBGE", "IPEA"
+}
+
+# Padrões de clichês e vícios comuns de IA mapeados pela higienização estilística
+PADROES_CLICHES_IA = [
+    (r"\bdesempenha(?:m)? um papel (?:crucial|vital|fundamental|essencial|preponderante)\b", "assume relevância precípua"),
+    (r"\bno cenário em constante evolução\b", "na dinâmica contemporânea"),
+    (r"\bno panorama em constante evolução\b", "na conjuntura atual"),
+    (r"\bserve como um testemunho duradouro\b", "evidencia"),
+    (r"\bé um divisor de águas\b", "constitui marco paradigmático"),
+    (r"\bmarcando um momento (?:crucial|pivotal)\b", "revelando momento decisivo"),
+    (r"\bé importante destacar que\b", "cumpre notar que"),
+    (r"\bvale ressaltar que\b", "ressalta-se que"),
+    (r"\bvale destacar que\b", "destaca-se que"),
+    (r"\b(?:em conclusão|concluindo),\s*podemos ver que\b", "infere-se, portanto, que"),
+    (r",\s*(?:destacando|enfatizando|assegurando|fomentando|simbolizando|refletindo)\s+a\s+importância\s+de\b", ", a demonstrar a relevância de"),
+]
+
 # Termos e padrões estritamente proibidos em texto acadêmico final
 TERMOS_PROIBIDOS_VAZAMENTO = [
     r"resultado jurisprudenciaia",
@@ -72,6 +94,83 @@ def calcular_proporcao_bullets(texto: str) -> float:
             linhas_bullet += 1
 
     return round(linhas_bullet / len(linhas_conteudo), 3)
+
+def normalizar_citacoes_nbr10520_2023(texto: str) -> str:
+    """
+    Converte citações entre parênteses em CAIXA ALTA antiga para caixa mista,
+    conforme exigido pela ABNT NBR 10520:2023 (ex: (SARMENTO, 2022) -> (Sarmento, 2022)),
+    preservando siglas institucionais e de tribunais (ex: (STJ, 2024)).
+    """
+    if not texto:
+        return ""
+
+    def _sub_citacao(m: re.Match) -> str:
+        autores_raw = m.group(1)
+        resto = m.group(2)
+        partes = autores_raw.split(";")
+        partes_formatadas = []
+        for p in partes:
+            p_strip = p.strip()
+            if p_strip.upper() in SIGLAS_JURIDICAS_CONHECIDAS:
+                partes_formatadas.append(p_strip.upper())
+            else:
+                partes_formatadas.append(p_strip.title())
+        return f"({'; '.join(partes_formatadas)}, {resto})"
+
+    padrao = re.compile(r"\(([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{2,}(?:\s*;\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{2,})*),\s*([^)]+)\)")
+    return padrao.sub(_sub_citacao, texto)
+
+def aplicar_filtro_estilo_humano_academico(texto: str) -> str:
+    """
+    Filtro seletivo de estilo baseado na higienização de vícios de IA (humanizer),
+    preservando estritamente a impessoalidade, o registro formal e a profundidade
+    dogmática exigida para teses e artigos Qualis A1.
+    """
+    if not texto:
+        return ""
+    t = texto
+
+    for padrao, sub in PADROES_CLICHES_IA:
+        t = re.sub(padrao, sub, t, flags=re.IGNORECASE)
+
+    t = re.sub(r"(\w)\s*—\s*(\w)", r"\1, \2", t)
+
+    conversacionais = [
+        r"como modelo de linguagem[^\.\n]*[\.\n]?",
+        r"como uma ia[^\.\n]*[\.\n]?",
+        r"espero que (?:isso|o texto) ajude[^\.\n]*[\.\n]?",
+        r"\bcertamente!\s*",
+        r"\bcom certeza!\s*",
+        r"aqui está (?:o|a) [^\.\n]*\:\s*",
+    ]
+    for c in conversacionais:
+        t = re.sub(c, "", t, flags=re.IGNORECASE)
+
+    return t
+
+def verificar_conformidade_citacoes_nbr10520(texto: str) -> List[str]:
+    """Detecta citações residuais em CAIXA ALTA antiga contrárias à NBR 10520:2023."""
+    avisos = []
+    padrao = re.compile(r"\(([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,}(?:\s*;\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})*),\s*(\d{4}[^)]*)\)")
+    for match in padrao.finditer(texto):
+        autores = match.group(1)
+        for autor in autores.split(";"):
+            a = autor.strip()
+            if a not in SIGLAS_JURIDICAS_CONHECIDAS:
+                avisos.append(
+                    f"Citação em caixa alta legada '({autores}, {match.group(2)})' detectada. "
+                    f"A NBR 10520:2023 prescreve caixa mista '({a.title()})'."
+                )
+    return avisos
+
+def verificar_cliches_ia(texto: str) -> List[str]:
+    """Identifica expressões batidas de IA que comprometem a sobriedade acadêmica."""
+    achados = []
+    for padrao, _ in PADROES_CLICHES_IA:
+        m = re.search(padrao, texto, flags=re.IGNORECASE)
+        if m:
+            achados.append(f"Clichê de IA detectado: '{m.group(0)}'.")
+    return achados
 
 def sanitizar_texto_academico(texto: str) -> str:
     """Expurga comandos de prompt, metadados de execução, logs de APIs e marcadores mecânicos."""
@@ -252,6 +351,10 @@ def sanitizar_texto_academico(texto: str) -> str:
 
     resultado = re.sub(r"  +", " ", resultado)
     resultado = re.sub(r"\n{3,}", "\n\n", resultado)
+
+    # Aplicação do filtro seletivo de estilo e normalização NBR 10520:2023
+    resultado = aplicar_filtro_estilo_humano_academico(resultado)
+    resultado = normalizar_citacoes_nbr10520_2023(resultado)
 
     return resultado.strip()
 

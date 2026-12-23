@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import uuid
+import httpx
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -20,6 +21,7 @@ from src.workshop import router as workshop_router
 from src.schemas import TipoDocumentoEnum
 from src.exporter import AcademicExporter
 from src.rag_store import RagStore
+from src.mcp_hub import AcademicMcpHub
 from src.web_history import (
     listar_historico_output,
     resolver_caminho_seguro_output as _resolver_caminho_seguro_output,
@@ -74,19 +76,77 @@ async def index_page():
     return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
 
 
+async def _obter_creditos_openrouter() -> Dict[str, Any]:
+    """Consulta o saldo real de créditos no endpoint do OpenRouter."""
+    if not config.openrouter_api_key:
+        return {
+            "status": "OFFLINE",
+            "total_credits": 0.0,
+            "total_usage": 0.0,
+            "remaining_credits": 0.0,
+            "alerta": "Chave OpenRouter não configurada.",
+            "necessita_recarga": False,
+        }
+    try:
+        headers = {"Authorization": f"Bearer {config.openrouter_api_key}"}
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.get("https://openrouter.ai/api/v1/credits", headers=headers)
+            if resp.status_code == 200:
+                data = resp.json().get("data", {})
+                total = float(data.get("total_credits", 0.0))
+                usage = float(data.get("total_usage", 0.0))
+                remaining = max(0.0, round(total - usage, 2))
+                necessita_recarga = remaining < 1.50
+                alerta = (
+                    "Créditos do OpenRouter baixos ou esgotados! Recarregue sua conta para evitar interrupção."
+                    if necessita_recarga else None
+                )
+                return {
+                    "status": "LOW_CREDITS" if necessita_recarga else "OK",
+                    "total_credits": total,
+                    "total_usage": usage,
+                    "remaining_credits": remaining,
+                    "alerta": alerta,
+                    "necessita_recarga": necessita_recarga,
+                }
+            return {
+                "status": "ERROR",
+                "remaining_credits": 0.0,
+                "alerta": f"Falha ao checar créditos (HTTP {resp.status_code})",
+                "necessita_recarga": False,
+            }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "remaining_credits": 0.0,
+            "alerta": f"Erro ao verificar créditos: {str(e)[:100]}",
+            "necessita_recarga": False,
+        }
+
+
+@app.get("/api/credits")
+async def get_openrouter_credits():
+    """Endpoint direto para verificar saldo e necessidade de recarga no OpenRouter."""
+    return await _obter_creditos_openrouter()
+
+
 @app.get("/api/config", dependencies=model_preferences)
-def get_system_config():
-    """Retorna informações de configuração dos modelos e servidor MCP para exibição no painel."""
+async def get_system_config():
+    """Retorna informações de configuração dos modelos, servidor MCP e créditos para o painel."""
     store = RagStore()
     try:
         docs = store.listar_documentos()
         corpus_count = len(docs)
     except Exception:
         corpus_count = 0
+    creditos = await _obter_creditos_openrouter()
+    hub = AcademicMcpHub()
     return {
         "mcp_url": config.mcp_url,
+        "mcp_conectores": hub.status_conectores(),
         "approval_threshold": config.approval_threshold,
         "corpus_count": corpus_count,
+        "openrouter": creditos,
         "qdrant_collections": store.resumo_colecoes(),
         "models": {role: model_for(role) for role in ROLES},
         "gates": [{"numero": GATE_LABELS[k]["numero"], "titulo": GATE_LABELS[k]["titulo"],

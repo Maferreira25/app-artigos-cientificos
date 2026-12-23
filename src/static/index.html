@@ -375,6 +375,81 @@
       background-color: #10b981;
     }
 
+    .status-dot-yellow {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background-color: #eab308;
+      box-shadow: 0 0 6px rgba(234, 179, 8, 0.6);
+    }
+
+    .status-dot-red {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background-color: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+      animation: pulseAlert 1.2s infinite;
+    }
+
+    @keyframes pulseAlert {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.3); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .openrouter-alert-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 2rem;
+      background: #fef2f2;
+      border-bottom: 2px solid #ef4444;
+      color: #991b1b;
+      font-size: 0.84rem;
+      font-weight: 600;
+      animation: fadeInDown 0.3s ease;
+    }
+
+    [data-theme="dark"] .openrouter-alert-banner {
+      background: #450a0a;
+      border-bottom-color: #f87171;
+      color: #fecaca;
+    }
+
+    .openrouter-alert-content {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .openrouter-alert-icon {
+      font-size: 1.15rem;
+      flex-shrink: 0;
+    }
+
+    .openrouter-alert-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #dc2626;
+      color: #ffffff !important;
+      padding: 0.4rem 0.9rem;
+      border-radius: 6px;
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(220, 38, 38, 0.3);
+      transition: background 0.15s ease;
+    }
+
+    .openrouter-alert-btn:hover {
+      background: #b91c1c;
+      text-decoration: none;
+    }
+
     /* Workbench Principal */
     .workbench-container {
       max-width: 1480px;
@@ -1477,6 +1552,10 @@
         <div class="status-chip-clean mono" id="corpus-count-text">
           Acervo: consultando…
         </div>
+        <a href="https://openrouter.ai/settings/credits" target="_blank" class="status-chip-clean mono" id="openrouter-credits-pill" style="text-decoration:none;" title="Clique para gerenciar créditos na sua conta OpenRouter">
+          <span class="status-dot-green" id="openrouter-dot"></span>
+          <span id="openrouter-credits-label">OpenRouter: Verificando...</span>
+        </a>
         <button type="button" class="mode-pill-btn" onclick="switchTab('help')" aria-label="Abrir suporte e ajuda">
           <span aria-hidden="true">?</span>
           <span>Ajuda</span>
@@ -1487,6 +1566,21 @@
         </button>
       </div>
     </header>
+
+    <!-- Banner de Alerta de Recarga OpenRouter (Exibido dinamicamente se créditos estiverem baixos/esgotados) -->
+    <div id="openrouter-alert-banner" class="openrouter-alert-banner" style="display: none;">
+      <div class="openrouter-alert-content">
+        <span class="openrouter-alert-icon">⚠️</span>
+        <div>
+          <strong>Atenção: Recarga Necessária no OpenRouter!</strong>
+          <span id="openrouter-alert-msg" style="margin-left: 0.5rem; font-weight: normal;">Seus créditos estão baixos ou esgotados. Recarregue para executar os modelos de fronteira sem interrupção.</span>
+        </div>
+      </div>
+      <a href="https://openrouter.ai/settings/credits" target="_blank" class="openrouter-alert-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        <span>Recarregar Créditos Agora</span>
+      </a>
+    </div>
 
     <!-- Workbench -->
     <main class="workbench-container">
@@ -2546,6 +2640,31 @@
       document.getElementById("corpus-count-text").textContent = txt;
       const sideTxt = document.getElementById("side-corpus-count");
       if (sideTxt) sideTxt.textContent = txt;
+
+      const op = data.openrouter;
+      if (op) {
+        const lbl = document.getElementById("openrouter-credits-label");
+        const dot = document.getElementById("openrouter-dot");
+        const banner = document.getElementById("openrouter-alert-banner");
+        const bannerMsg = document.getElementById("openrouter-alert-msg");
+        if (lbl && dot && banner && bannerMsg) {
+          if (op.status === "OK") {
+            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)}`;
+            dot.className = "status-dot-green";
+            banner.style.display = "none";
+          } else if (op.status === "LOW_CREDITS") {
+            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)} (Baixo)`;
+            dot.className = "status-dot-yellow";
+            bannerMsg.textContent = `Saldo restante: $${op.remaining_credits.toFixed(2)}. Modelos de alta densidade podem falhar. Recarregue para garantir a execução contínua.`;
+            banner.style.display = "flex";
+          } else {
+            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)} (Recarregar)`;
+            dot.className = "status-dot-red";
+            bannerMsg.textContent = op.alerta || "Créditos esgotados ou erro 402. É necessário recarregar para continuar.";
+            banner.style.display = "flex";
+          }
+        }
+      }
     } catch (e) {
       console.error(e);
     }
@@ -2665,6 +2784,14 @@
           } else {
             document.getElementById("active-job-subtitle").textContent =
               "Execução interrompida: " + (job.error || "Verifique os logs.");
+            if (job.error && (job.error.includes("402") || job.error.includes("Créditos") || job.error.includes("recarregar"))) {
+              const banner = document.getElementById("openrouter-alert-banner");
+              const bannerMsg = document.getElementById("openrouter-alert-msg");
+              if (banner && bannerMsg) {
+                bannerMsg.textContent = job.error;
+                banner.style.display = "flex";
+              }
+            }
           }
         }
       } catch (err) {

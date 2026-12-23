@@ -4,7 +4,11 @@ from src.sanitizer import (
     sanitizar_texto_academico,
     verificar_vazamentos,
     calcular_proporcao_bullets,
-    converter_dados_jurimetria_em_prosa
+    converter_dados_jurimetria_em_prosa,
+    normalizar_citacoes_nbr10520_2023,
+    aplicar_filtro_estilo_humano_academico,
+    verificar_conformidade_citacoes_nbr10520,
+    verificar_cliches_ia,
 )
 from src.schemas import (
     DocumentoAcademicoState,
@@ -202,3 +206,46 @@ def test_converter_dados_jurimetria_em_prosa_com_dados_variados():
     assert "Resultado JurisprudenciaIA" not in prosa
     assert "• Tribunal:" not in prosa
     assert "Tema 1249" in prosa
+
+
+def test_normalizador_citacoes_nbr10520_2023():
+    texto_legado = (
+        "Segundo leciona a doutrina (SARMENTO, 2022, p. 30), secundada por (DIAS; BIANCHINI, 2021), "
+        "a jurisprudência vinculante do (STJ, 2024) e do (STF, 2023) pacificou a matéria."
+    )
+    normalizado = normalizar_citacoes_nbr10520_2023(texto_legado)
+
+    assert "(Sarmento, 2022, p. 30)" in normalizado
+    assert "(Dias; Bianchini, 2021)" in normalizado
+    assert "(STJ, 2024)" in normalizado
+    assert "(STF, 2023)" in normalizado
+
+
+def test_filtro_estilo_humano_academico_remove_cliches_de_ia():
+    texto_com_cliches = (
+        "A Lei Maria da Penha desempenha um papel crucial na proteção da dignidade — não apenas na punição, "
+        "mas na prevenção. No cenário em constante evolução, a edição da norma é um divisor de águas, "
+        "destacando a importância de mecanismos céleres. Como modelo de linguagem, espero que isso ajude!"
+    )
+    filtrado = aplicar_filtro_estilo_humano_academico(texto_com_cliches)
+
+    assert "desempenha um papel crucial" not in filtrado
+    assert "assume relevância precípua" in filtrado
+    assert "no cenário em constante evolução" not in filtrado
+    assert "na dinâmica contemporânea" in filtrado
+    assert "é um divisor de águas" not in filtrado
+    assert "constitui marco paradigmático" in filtrado
+    assert "Como modelo de linguagem" not in filtrado
+    assert "espero que isso ajude" not in filtrado
+    assert " — " not in filtrado
+
+
+def test_verificadores_de_conformidade_nbr10520_e_cliches():
+    texto = "Conforme (BARROSO, 2020), a jurisprudência desempenha um papel crucial."
+    avisos_abnt = verificar_conformidade_citacoes_nbr10520(texto)
+    cliches = verificar_cliches_ia(texto)
+
+    assert len(avisos_abnt) == 1
+    assert "BARROSO" in avisos_abnt[0]
+    assert len(cliches) >= 1
+    assert any("desempenha um papel crucial" in c for c in cliches)

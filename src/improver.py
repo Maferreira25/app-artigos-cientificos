@@ -14,6 +14,7 @@ from src.schemas import (
     TipoDocumentoEnum
 )
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_hub import AcademicMcpHub
 from src.rag_store import RagStore
 from src.llm import LlmClient
 from src.evidence import recovered_cases
@@ -34,14 +35,27 @@ class AcademicPaperImprover:
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
         rag_store: Optional[RagStore] = None,
         llm_client: Optional[LlmClient] = None,
-        threshold: float = 85.0
+        threshold: float = 85.0,
+        mcp_hub: Optional[AcademicMcpHub] = None,
     ):
-        self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        if mcp_hub:
+            self.mcp_hub = mcp_hub
+            self.mcp_client = mcp_hub.jurisprudencia
+        else:
+            self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+            self.mcp_hub = AcademicMcpHub(jurisprudencia=self.mcp_client)
+
         self.rag_store = rag_store or RagStore()
         self.llm_client = llm_client or LlmClient()
         self.threshold = threshold
         self.reviewer = ChiefAcademicReviewer(threshold=threshold)
-        self.defense_agent = DefenseValidatorAgent(self.mcp_client, self.rag_store, self.llm_client)
+        self.defense_agent = DefenseValidatorAgent(
+            mcp_client=self.mcp_hub.jurisprudencia,
+            rag_store=self.rag_store,
+            llm_client=self.llm_client,
+            leis_client=self.mcp_hub.leis,
+            academic_client=self.mcp_hub.academic,
+        )
         self.importer = AcademicPaperImporter()
         self.exporter = AcademicExporter()
 

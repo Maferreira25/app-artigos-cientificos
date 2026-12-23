@@ -658,10 +658,11 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
         _job_repo.save_job(job)
     except Exception as e:
         logger.exception("Erro fatal no job de geração %s", job_id)
+        err_msg = _formatar_erro_fatal(e)
         job["status"] = "FAILED"
-        job["error"] = str(e)
-        registrar_etapa_job(job_id, current_stage, "FAILED", error=str(e))
-        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] Erro fatal: {e}")
+        job["error"] = err_msg
+        registrar_etapa_job(job_id, current_stage, "FAILED", error=err_msg)
+        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] {err_msg}")
         _job_repo.save_job(job)
 
 
@@ -815,10 +816,11 @@ async def executar_job_melhoria(
         _job_repo.save_job(job)
     except Exception as e:
         logger.exception("Erro fatal no job de melhoria %s", job_id)
+        err_msg = _formatar_erro_fatal(e)
         job["status"] = "FAILED"
-        job["error"] = str(e)
-        registrar_etapa_job(job_id, current_stage, "FAILED", error=str(e))
-        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] Erro fatal: {e}")
+        job["error"] = err_msg
+        registrar_etapa_job(job_id, current_stage, "FAILED", error=err_msg)
+        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] {err_msg}")
 
 
 @registrar_consumo
@@ -904,8 +906,21 @@ async def executar_job_traducao(
         _job_repo.save_job(job)
     except Exception as e:
         logger.exception("Erro fatal no job de tradução %s", job_id)
+        err_msg = _formatar_erro_fatal(e)
         job["status"] = "FAILED"
-        job["error"] = str(e)
-        registrar_etapa_job(job_id, current_stage, "FAILED", error=str(e))
-        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] Erro fatal: {e}")
+        job["error"] = err_msg
+        registrar_etapa_job(job_id, current_stage, "FAILED", error=err_msg)
+        job["logs"].append(f"[{datetime.now().strftime('%H:%M:%S')}] {err_msg}")
         _job_repo.save_job(job)
+
+
+def _formatar_erro_fatal(e: Exception) -> str:
+    """Formata erro fatal de job destacando falha 402 (créditos OpenRouter) quando aplicável."""
+    err_msg = str(e)
+    if "402" in err_msg or "Payment Required" in err_msg or "requires more credits" in err_msg:
+        return (
+            "⚠️ CRÍTICO: Créditos do OpenRouter insuficientes (Erro 402 - Payment Required). "
+            "O saldo de créditos pré-pagos foi esgotado. Recarregue em https://openrouter.ai/settings/credits "
+            "para continuar executando os modelos de fronteira."
+        )
+    return f"Erro fatal: {err_msg}"

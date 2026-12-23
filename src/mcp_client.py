@@ -51,13 +51,15 @@ class JurisprudenciaMcpClient:
         if self._is_mcp_ai_rest_endpoint():
             return await self._call_mcp_ai_rest(arguments)
 
+        effective_tool, effective_args = self._map_mcp_ai_tool(tool_name, arguments)
+
         payload = {
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
             "params": {
-                "name": tool_name,
-                "arguments": arguments
+                "name": effective_tool,
+                "arguments": effective_args
             }
         }
 
@@ -65,7 +67,7 @@ class JurisprudenciaMcpClient:
         async with httpx.AsyncClient(timeout=timeout_cfg, transport=self.transport) as client:
             response = await client.post(self.endpoint, json=payload, headers=self.headers)
             response.raise_for_status()
-            data = response.json()
+            data = self._parse_mcp_response(response)
 
         # Tratamento de erro JSON-RPC e fallback automático
         if "error" in data and data["error"]:
@@ -97,6 +99,52 @@ class JurisprudenciaMcpClient:
     def _is_mcp_ai_rest_endpoint(self) -> bool:
         parts = urlsplit(self.endpoint)
         return parts.netloc.lower() == "api.mcp.ai" and parts.path.endswith("/jurisprudencia/buscar")
+
+    def _is_mcp_ai_protocol_endpoint(self) -> bool:
+        parts = urlsplit(self.endpoint)
+        return parts.netloc.lower() == "api.mcp.ai" and not self._is_mcp_ai_rest_endpoint()
+
+    def _map_mcp_ai_tool(self, tool_name: str, arguments: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
+        """Mapeia nomes legados de ferramentas para os nomes nativos do servidor mcp.ai."""
+        if not self._is_mcp_ai_protocol_endpoint():
+            return tool_name, arguments
+
+        termo = (
+            arguments.get("termo")
+            or arguments.get("query")
+            or arguments.get("tema")
+            or arguments.get("tese")
+            or arguments.get("norma")
+        )
+        if tool_name == "buscar_precedentes_qualificados":
+            return "jurisprudencia_temas", {"termo": str(termo or "")}
+        if tool_name in {
+            "pesquisar_jurisprudencia",
+            "linha_do_tempo_precedentes",
+            "listar_overruling_tema",
+            "analisar_jurimetria",
+            "analisar_tese_juridica",
+            "comparar_teses_juridicas",
+            "buscar_citacoes_dispositivo",
+        }:
+            mapped: Dict[str, Any] = {"termo": str(termo or "")}
+            tribunal = arguments.get("tribunal") or arguments.get("tribunais")
+            if tribunal:
+                mapped["tribunais"] = tribunal if isinstance(tribunal, list) else [tribunal]
+            return "jurisprudencia_buscar", mapped
+        return tool_name, arguments
+
+    @staticmethod
+    def _parse_mcp_response(response: httpx.Response) -> Dict[str, Any]:
+        """Decodifica resposta JSON padrão ou Streamable HTTP (text/event-stream)."""
+        content_type = response.headers.get("content-type", "").lower()
+        if "text/event-stream" in content_type or response.text.lstrip().startswith("event:"):
+            for line in response.text.splitlines():
+                if line.startswith("data:"):
+                    raw_json = line[len("data:"):].strip()
+                    if raw_json:
+                        return json.loads(raw_json)
+        return response.json()
 
     @staticmethod
     def _redact_error_detail(detail: str) -> str:

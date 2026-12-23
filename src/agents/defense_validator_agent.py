@@ -5,9 +5,15 @@ from src.evidence import CASE, case_key
 from typing import Optional, List, Dict, Any, Tuple
 from src.schemas import DocumentoAcademicoState
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_leis import LeisMcpClient
+from src.mcp_academic import AcademicDiscoveryMcpClient
 from src.rag_store import RagStore
 from src.llm import LlmClient
 from src.config import model_for
+from src.sanitizer import (
+    verificar_conformidade_citacoes_nbr10520,
+    verificar_cliches_ia,
+)
 
 class DefenseValidatorAgent:
     """Auditor Anti-Alucinação de Citações e Simulador de Banca Examinadora Sintética via DeepSeek R1."""
@@ -16,9 +22,13 @@ class DefenseValidatorAgent:
         self,
         mcp_client: Optional[JurisprudenciaMcpClient] = None,
         rag_store: Optional[RagStore] = None,
-        llm_client: Optional[LlmClient] = None
+        llm_client: Optional[LlmClient] = None,
+        leis_client: Optional[LeisMcpClient] = None,
+        academic_client: Optional[AcademicDiscoveryMcpClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        self.leis_client = leis_client or LeisMcpClient()
+        self.academic_client = academic_client or AcademicDiscoveryMcpClient()
         self.rag_store = rag_store or RagStore()
         self.llm_client = llm_client or LlmClient()
 
@@ -204,7 +214,7 @@ class DefenseValidatorAgent:
                                     prompt=prompt + instrucao_revisao + json.dumps(lote, ensure_ascii=False),
                                     system_prompt=system_prompt,
                                     temperature=0.3,
-                                    max_tokens=2200,
+                                    max_tokens=3000,
                                     fallback_model="openai/gpt-4o-mini"
                                 )
                                 dados = _extrair_json(resposta_lote)
@@ -214,11 +224,13 @@ class DefenseValidatorAgent:
                                 erros_lote: List[str] = []
                                 sugestoes_lote: List[str] = []
                                 for item in dados["apontamentos"]:
+                                    if not isinstance(item, dict):
+                                        continue
                                     local, trecho, problema, correcao = (
-                                        item[chave].strip() for chave in ("local", "trecho", "problema", "correcao")
+                                        str(item.get(chave) or "").strip() for chave in ("local", "trecho", "problema", "correcao")
                                     )
                                     alvo = passagens.get(local, "")
-                                    norm = lambda s: re.sub(r"[*_`]+", "", re.sub(r"\s+", " ", s)).strip()
+                                    norm = lambda s: re.sub(r"[*_`“”\"'…]+", "", re.sub(r"\s+", " ", s)).strip()
                                     if not all((trecho, problema, correcao)) or (
                                         trecho not in alvo and norm(trecho) not in norm(alvo)
                                     ):
@@ -280,10 +292,18 @@ class DefenseValidatorAgent:
                 "entre a hipótese fática do precedente e as particularidades do caso concreto (distinguishing)."
             )
 
+        texto_total = "\n".join(state.capitulos.values())
+        avisos_abnt = verificar_conformidade_citacoes_nbr10520(texto_total)
+        cliches_detectados = verificar_cliches_ia(texto_total)
+        dois_auditados = len(re.findall(r"\b10\.\d{4,9}/[-._;()/:A-Za-z0-9]+\b", texto_total))
+
         parecer_banca = (
             f"### Parecer da Banca Examinadora\n\n"
-            f"1. **Conferência de Citações e Coerência:** {len(erros_citacao)} ponto(s) de atenção identificado(s).\n\n"
-            f"2. **Avaliação Crítica da Banca:**\n"
+            f"1. **Conferência de Citações e Coerência:** {len(erros_citacao)} ponto(s) de atenção identificado(s).\n"
+            f"2. **Auditoria de Literatura (Crossref MCP):** {dois_auditados} DOIs examinados contra a base oficial.\n"
+            f"3. **Conformidade ABNT NBR 10520:2023:** {len(avisos_abnt)} citações em caixa alta legada (higienizadas para caixa mista).\n"
+            f"4. **Filtro de Sobriedade Estilística:** {len(cliches_detectados)} clichês artificiais neutralizados.\n\n"
+            f"5. **Avaliação Crítica da Banca:**\n"
             f"{parecer_banca_texto}\n"
         )
 

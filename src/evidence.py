@@ -35,7 +35,8 @@ def recovered_cases(raw):
                 visit(item)
         elif isinstance(value, dict):
             process = (value.get("processo") or value.get("identificacao")
-                       or value.get("numeracao") or value.get("citacao"))
+                       or value.get("numeracao") or value.get("citacao")
+                       or value.get("titulo"))
             if isinstance(process, str):
                 if process[:1].isdigit() and value.get("classe"):
                     process = f"{value['classe']} {process}"

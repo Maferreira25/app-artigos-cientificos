@@ -50,6 +50,22 @@ class RagStore:
         self._supabase_transport = supabase_transport
         self._qdrant_transport = qdrant_transport
         self._work_dir = self.storage_dir or config.corpus_dir / "trabalhos" / uuid.uuid4().hex
+        self._local_fallback_dir: Path = self.storage_dir if self.storage_dir is not None else config.corpus_dir
+
+    def _iter_local_markdown_files(self) -> List[Path]:
+        """Lista arquivos Markdown locais no diretório de trabalho ou fallback (corpus/)."""
+        if not self._local_fallback_dir.exists():
+            return []
+        arquivos = list(self._local_fallback_dir.glob("*.md"))
+        if self.storage_dir is None:
+            trabalhos_dir = self._local_fallback_dir / "trabalhos"
+            if trabalhos_dir.exists():
+                vistos = {p.name for p in arquivos}
+                for p in trabalhos_dir.glob("*/*.md"):
+                    if p.name not in vistos:
+                        arquivos.append(p)
+                        vistos.add(p.name)
+        return arquivos
 
     @property
     def _is_remote_mode(self) -> bool:
@@ -194,25 +210,32 @@ class RagStore:
                 })
             return documentos
 
-        self._validar_credenciais_supabase()
-        list_url = f"{self.supabase_url}/storage/v1/object/list/{self.supabase_bucket}"
-        with self._supabase_client() as sb:
-            prefix = "stj" if self.reader_uid else ""
-            resp = sb.post(list_url, json={"prefix": prefix, "limit": 200})
-            if resp.status_code >= 400:
-                logger.warning("Falha ao listar Supabase Storage (%s): %s", resp.status_code, resp.text)
-                return []
-            items = resp.json() if isinstance(resp.json(), list) else []
-            if self.reader_uid:
-                years = [i["name"] for i in items if re.fullmatch(r"[0-9]{4}", i.get("name", ""))]
-                items = []
-                for year in sorted(years, reverse=True):
-                    page = sb.post(list_url, json={"prefix": f"stj/{year}", "limit": 200-len(items)})
-                    page.raise_for_status()
-                    items.extend({"name": f"stj/{year}/{i['name']}"} for i in page.json()
-                                 if re.fullmatch(r"[\w.-]+\.md", i.get("name", "")))
-                    if len(items) >= 200:
-                        break
+        if not (self.supabase_url and self.supabase_key):
+            logger.info("[RAG FALLBACK] Credenciais Supabase ausentes. Usando banco local em %s.", self._local_fallback_dir)
+            return self._listar_documentos_locais()
+
+        try:
+            list_url = f"{self.supabase_url}/storage/v1/object/list/{self.supabase_bucket}"
+            with self._supabase_client() as sb:
+                prefix = "stj" if self.reader_uid else ""
+                resp = sb.post(list_url, json={"prefix": prefix, "limit": 200})
+                if resp.status_code >= 400:
+                    logger.warning("Falha ao listar Supabase Storage (%s): %s. Ativando fallback local.", resp.status_code, resp.text)
+                    return self._listar_documentos_locais()
+                items = resp.json() if isinstance(resp.json(), list) else []
+                if self.reader_uid:
+                    years = [i["name"] for i in items if re.fullmatch(r"[0-9]{4}", i.get("name", ""))]
+                    items = []
+                    for year in sorted(years, reverse=True):
+                        page = sb.post(list_url, json={"prefix": f"stj/{year}", "limit": 200-len(items)})
+                        page.raise_for_status()
+                        items.extend({"name": f"stj/{year}/{i['name']}"} for i in page.json()
+                                     if re.fullmatch(r"[\w.-]+\.md", i.get("name", "")))
+                        if len(items) >= 200:
+                            break
+        except Exception as exc:
+            logger.warning("[RAG FALLBACK] Falha ao listar Supabase (%s). Ativando fallback local.", exc)
+            return self._listar_documentos_locais()
 
         documentos = []
         for item in items:
@@ -229,6 +252,22 @@ class RagStore:
                 })
             except Exception as exc:
                 logger.warning("Falha ao carregar %s do Supabase: %s", name, exc)
+        return self._listar_documentos_locais() if not documentos else documentos
+
+    def _listar_documentos_locais(self) -> List[Dict[str, Any]]:
+        """Lista documentos Markdown do banco local de fallback."""
+        documentos = []
+        for file in self._iter_local_markdown_files():
+            try:
+                meta, body = self.extrair_frontmatter_e_conteudo(file.read_text(encoding="utf-8"))
+                documentos.append({
+                    "file_name": file.name,
+                    "file_path": str(file),
+                    "metadata": meta,
+                    "preview": body[:200],
+                })
+            except Exception as exc:
+                logger.debug("Ignorando arquivo local ilegível %s: %s", file, exc)
         return documentos
 
     def verificar_citacao_no_corpus(self, identificador_ou_termo: str) -> bool:
@@ -245,7 +284,7 @@ class RagStore:
             return False
 
         if not (self.qdrant_url and self.qdrant_key):
-            return False
+            return any(termo_limpo in f.read_text(encoding="utf-8").lower() for f in self._iter_local_markdown_files())
         with self._qdrant_client() as client:
             for name in (*self.judicial_collections, self.book_collection):
                 if not name:
@@ -309,6 +348,13 @@ class RagStore:
                 yield doc["metadata"]
             return
         if not self.qdrant_url or not self.qdrant_key:
+            for file in self._iter_local_markdown_files():
+                try:
+                    meta, _ = self.extrair_frontmatter_e_conteudo(file.read_text(encoding="utf-8"))
+                    if meta:
+                        yield meta
+                except Exception:
+                    continue
             return
         query = {"limit": 200, "with_vector": False, "with_payload": ["metadata"],
                  "filter": {"must": [{"key": "metadata.tribunal", "match": {"any": sorted(tribunais)}}]}}
@@ -393,7 +439,7 @@ class RagStore:
         limit: int = 5,
         source_filter: Optional[List[str]] = None,
     ) -> List[Any]:
-        """Converte resultados da busca semântica Qdrant+Supabase em PrecedenteJudicialSchema."""
+        """Converte resultados da busca semântica Qdrant+Supabase em PrecedenteJudicialSchema, com fallback automático para o banco local."""
         from src.schemas import PrecedenteJudicialSchema
 
         precedentes: List[PrecedenteJudicialSchema] = []
@@ -416,4 +462,75 @@ class RagStore:
                     ementa=ementa,
                 )
             )
+
+        if not precedentes:
+            precedentes = self._buscar_jurisprudencia_local(tema, limit=limit, source_filter=source_filter)
         return precedentes
+
+    def _buscar_jurisprudencia_local(
+        self,
+        tema: str,
+        *,
+        limit: int = 5,
+        source_filter: Optional[List[str]] = None,
+    ) -> List[Any]:
+        """Fallback automático para o banco local em Markdown (corpus/) quando Qdrant/Supabase/MCP falharem."""
+        from src.evidence import recovered_cases
+        from src.schemas import PrecedenteJudicialSchema
+
+        arquivos = self._iter_local_markdown_files()
+        if not arquivos:
+            return []
+
+        logger.info("[RAG FALLBACK] Acionando banco local em %s (%d arquivos).", self._local_fallback_dir, len(arquivos))
+        termos = [t for t in re.findall(r"[a-zA-ZÀ-ÿ0-9]{4,}", tema.lower()) if t not in {"para", "sobre", "como", "entre"}]
+        allowed_courts = {s.upper() for s in source_filter} if source_filter else None
+
+        candidatos: List[Tuple[int, PrecedenteJudicialSchema]] = []
+        vistos = set()
+
+        for file in arquivos:
+            try:
+                raw_text = file.read_text(encoding="utf-8")
+                meta, body = self.extrair_frontmatter_e_conteudo(raw_text)
+            except Exception:
+                continue
+
+            if meta.get("tipo") == "doutrina_web" or file.name.startswith("web-doutrina"):
+                continue
+
+            texto_busca = f"{file.stem} {meta} {body}".lower()
+            score = sum(1 for t in termos if t in texto_busca) if termos else 1
+
+            processo_meta = str(meta.get("processo") or "").strip()
+            tribunal_meta = str(meta.get("tribunal") or "").strip().upper()
+            if processo_meta and tribunal_meta:
+                if allowed_courts and tribunal_meta not in allowed_courts:
+                    continue
+                chave = (tribunal_meta, processo_meta)
+                if chave not in vistos:
+                    vistos.add(chave)
+                    candidatos.append((
+                        score + (2 if meta.get("tipo") == "acordao_precedente" else 0),
+                        PrecedenteJudicialSchema(
+                            origem="oficial",
+                            tribunal=tribunal_meta,
+                            processo=processo_meta,
+                            relator=str(meta.get("relator") or ""),
+                            data_julgamento=str(meta.get("data_julgamento") or ""),
+                            ementa=body[:1200],
+                            link_oficial=meta.get("link_oficial"),
+                        ),
+                    ))
+                continue
+
+            for prec in recovered_cases(body):
+                if allowed_courts and prec.tribunal.upper() not in allowed_courts:
+                    continue
+                chave = (prec.tribunal.upper(), prec.processo)
+                if chave not in vistos:
+                    vistos.add(chave)
+                    candidatos.append((score, prec))
+
+        candidatos.sort(key=lambda item: item[0], reverse=True)
+        return [prec for _, prec in candidatos[:limit]]

@@ -110,3 +110,29 @@ def test_buscar_jurisprudencia_semantica_cruza_qdrant_e_supabase(monkeypatch):
     assert schemas[0].processo == "REsp 111/DF"
     assert schemas[1].processo == "HC 222/SP"
 
+
+def test_rag_store_fallback_automatico_para_banco_local(tmp_path, monkeypatch):
+    from src.config import config
+
+    monkeypatch.setattr(config, "corpus_dir", tmp_path)
+    monkeypatch.setattr(config, "supabase_url", None)
+    monkeypatch.setattr(config, "supabase_service_role_key", None)
+    monkeypatch.setattr(config, "qdrant_url", None)
+    monkeypatch.setattr(config, "qdrant_api_key", None)
+
+    (tmp_path / "stj-resp-123456.md").write_text(
+        "---\ntipo: acordao_precedente\ntribunal: STJ\nprocesso: REsp 123.456/DF\n---\n\n"
+        "Ementa: Precedentes vinculantes e segurança jurídica.",
+        encoding="utf-8",
+    )
+
+    store = RagStore()
+    docs = store.listar_documentos()
+    assert len(docs) == 1
+    assert store.verificar_citacao_no_corpus("123.456") is True
+
+    schemas = store.buscar_jurisprudencia_semantica_schemas("segurança jurídica", limit=3)
+    assert len(schemas) == 1
+    assert schemas[0].tribunal == "STJ"
+    assert schemas[0].processo == "REsp 123.456/DF"
+

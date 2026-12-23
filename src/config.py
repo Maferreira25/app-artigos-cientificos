@@ -19,8 +19,8 @@ def _first_non_empty(*names: str) -> str | None:
 
 @dataclass
 class PipelineConfig:
-    # Servidor MCP de Jurisprudência (Padrão: Bridge Cloudflare Workers HTTPS)
-    mcp_url: str = os.getenv("MCP_URL", os.getenv("MCP_SERVER_URL", os.getenv("JURISPRUDENCIA_MCP_URL", "https://jurisprudenciaia-mcp.michel-aires2012.workers.dev")))
+    # Servidor MCP de Jurisprudência (Padrão: MCP.AI)
+    mcp_url: str = os.getenv("MCP_URL", os.getenv("MCP_SERVER_URL", os.getenv("JURISPRUDENCIA_MCP_URL", "https://api.mcp.ai/api/jurisprudencia/buscar")))
     mcp_bearer_token: str | None = _first_non_empty(
         "MCP_BEARER_TOKEN", "MCP_CLIENT_API_KEY", "MCP_BUILDER_TOKEN"
     )
@@ -28,6 +28,13 @@ class PipelineConfig:
         "MCP_BUILDER_TOKEN", "MCP_CLIENT_API_KEY", "MCP_BEARER_TOKEN"
     )
     mcp_timeout: float = float(os.getenv("MCP_TIMEOUT", "10.0"))
+
+    # Servidores MCP Especializados por Gate
+    mcp_leis_url: str | None = os.getenv("MCP_LEIS_URL", None)
+    mcp_academic_url: str | None = os.getenv("MCP_ACADEMIC_URL", None)
+    mcp_datajud_url: str | None = os.getenv("MCP_DATAJUD_URL", None)
+    mcp_international_url: str | None = os.getenv("MCP_INTERNATIONAL_URL", None)
+    mcp_zotero_url: str = os.getenv("MCP_ZOTERO_URL", "http://localhost:23119")
     
     # Limiar acadêmico eliminatório
     approval_threshold: float = float(os.getenv("APPROVAL_THRESHOLD", "85.0"))

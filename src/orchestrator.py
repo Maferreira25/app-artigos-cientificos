@@ -8,6 +8,7 @@ from src.schemas import (
     TipoDocumentoEnum,
 )
 from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_hub import AcademicMcpHub
 from src.rag_store import RagStore
 from src.llm import LlmClient
 from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
@@ -31,23 +32,54 @@ class AcademicPipelineOrchestrator:
         llm_client: Optional[LlmClient] = None,
         threshold: float = 85.0,
         max_gate_retries: int = 1,
+        mcp_hub: Optional[AcademicMcpHub] = None,
     ):
-        self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+        if mcp_hub:
+            self.mcp_hub = mcp_hub
+            self.mcp_client = mcp_hub.jurisprudencia
+        else:
+            self.mcp_client = mcp_client or JurisprudenciaMcpClient()
+            self.mcp_hub = AcademicMcpHub(jurisprudencia=self.mcp_client)
+
         self.rag_store = rag_store or RagStore()
         self.llm_client = llm_client or LlmClient()
         self.web_researcher = AcademicWebResearcher()
         self.reviewer = ChiefAcademicReviewer(threshold=threshold)
         self.max_gate_retries = max(0, max_gate_retries)
 
-        self.epistemic_agent = EpistemicAgent(self.mcp_client, self.llm_client)
+        self.epistemic_agent = EpistemicAgent(
+            mcp_client=self.mcp_hub.jurisprudencia,
+            llm_client=self.llm_client,
+            leis_client=self.mcp_hub.leis,
+        )
         self.lit_review_agent = LiteratureReviewAgent(
-            self.mcp_client, self.rag_store, self.llm_client, web_researcher=self.web_researcher
+            mcp_client=self.mcp_hub.jurisprudencia,
+            rag_store=self.rag_store,
+            llm_client=self.llm_client,
+            web_researcher=self.web_researcher,
+            academic_client=self.mcp_hub.academic,
+            international_client=self.mcp_hub.international,
         )
-        self.methodology_agent = MethodologyAgent(self.mcp_client, self.llm_client)
+        self.methodology_agent = MethodologyAgent(
+            mcp_client=self.mcp_hub.jurisprudencia,
+            llm_client=self.llm_client,
+            datajud_client=self.mcp_hub.datajud,
+        )
         self.writer_agent = SectionalWriterAgent(
-            self.mcp_client, self.llm_client, rag_store=self.rag_store, web_researcher=self.web_researcher
+            mcp_client=self.mcp_hub.jurisprudencia,
+            llm_client=self.llm_client,
+            rag_store=self.rag_store,
+            web_researcher=self.web_researcher,
+            leis_client=self.mcp_hub.leis,
+            international_client=self.mcp_hub.international,
         )
-        self.defense_agent = DefenseValidatorAgent(self.mcp_client, self.rag_store, self.llm_client)
+        self.defense_agent = DefenseValidatorAgent(
+            mcp_client=self.mcp_hub.jurisprudencia,
+            rag_store=self.rag_store,
+            llm_client=self.llm_client,
+            leis_client=self.mcp_hub.leis,
+            academic_client=self.mcp_hub.academic,
+        )
 
     def _rotulo_modelo(self, model_name: str) -> str:
         return model_name if self.llm_client.api_key else "Offline"
@@ -82,7 +114,7 @@ class AcademicPipelineOrchestrator:
 
             if tentativa < self.max_gate_retries:
                 diretrizes_texto = "; ".join(
-                    f"{d.topico_ou_paragrafo}: {d.instrucao_correcao}"
+                    f"{d.topico_ou_paragrafo} [{d.problema_identificado}]: {d.instrucao_correcao}"
                     for d in parecer.diretrizes_refatoracao
                 )
                 logger.warning(
@@ -150,7 +182,9 @@ class AcademicPipelineOrchestrator:
             s = await self.writer_agent.redigir_secoes(s)
             return s, self.reviewer.avaliar_gate_4_redacao_seccional(s)
 
-        async def _gate_5(s: DocumentoAcademicoState, _diretrizes: str):
+        async def _gate_5(s: DocumentoAcademicoState, diretrizes: str):
+            if diretrizes:
+                s = await self.writer_agent.revisar_conforme_banca(s, diretrizes)
             erros_citacao, _parecer_banca = await self.defense_agent.submeter_a_banca_sintetica(s)
             return s, self.reviewer.avaliar_gate_5_citacoes_banca(s, audit_erros=erros_citacao)
 
