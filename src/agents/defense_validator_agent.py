@@ -222,7 +222,7 @@ class DefenseValidatorAgent:
                                     fallback_model="openai/gpt-4o-mini"
                                 )
                                 dados = _extrair_json(resposta_lote)
-                                if not isinstance(dados.get("apontamentos"), list):
+                                if not isinstance(dados, dict) or not isinstance(dados.get("apontamentos"), list):
                                     raise ValueError("Lista de apontamentos inválida")
                                 parecer_lote = next(
                                     (
@@ -261,7 +261,7 @@ class DefenseValidatorAgent:
                                         ),
                                         "",
                                     )
-                                    if not all((trecho, problema, correcao)):
+                                    if not all((norm(trecho), problema, correcao)):
                                         raise ValueError("Apontamento sem passagem correspondente")
                                     alvo = passagens.get(local, "")
                                     if trecho not in alvo and norm(trecho) not in norm(alvo):

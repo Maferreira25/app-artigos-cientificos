@@ -458,3 +458,36 @@ def test_cited_book_appears_in_abnt_references():
     )
     refs = gerar_referencias_tematicas(state)
     assert any("NUCCI, Guilherme de Souza. *Curso de Execução Penal*. 3ª edição." in r for r in refs)
+
+
+def test_supabase_write_client_headers_for_new_and_legacy_keys(tmp_path):
+    from src.books_catalog import BooksCatalogService
+
+    db_file = tmp_path / "books_headers.db"
+
+    svc_secret = BooksCatalogService(
+        db_path=db_file,
+        supabase_url="https://example.supabase.co",
+        supabase_write_key="sb_secret_test_key_123",
+    )
+    with svc_secret._supabase_write_client() as client_secret:
+        assert client_secret.headers.get("apikey") == "sb_secret_test_key_123"
+        assert "authorization" not in {k.lower() for k in client_secret.headers.keys()}
+
+    svc_pub = BooksCatalogService(
+        db_path=db_file,
+        supabase_url="https://example.supabase.co",
+        supabase_write_key="sb_publishable_test_key_123",
+    )
+    with svc_pub._supabase_write_client() as client_pub:
+        assert client_pub.headers.get("apikey") == "sb_publishable_test_key_123"
+        assert "authorization" not in {k.lower() for k in client_pub.headers.keys()}
+
+    svc_legacy = BooksCatalogService(
+        db_path=db_file,
+        supabase_url="https://example.supabase.co",
+        supabase_write_key="eyJhbGciOiJIUzI1NiJ9.legacy.jwt",
+    )
+    with svc_legacy._supabase_write_client() as client_legacy:
+        assert client_legacy.headers.get("apikey") == "eyJhbGciOiJIUzI1NiJ9.legacy.jwt"
+        assert client_legacy.headers.get("authorization") == "Bearer eyJhbGciOiJIUzI1NiJ9.legacy.jwt"

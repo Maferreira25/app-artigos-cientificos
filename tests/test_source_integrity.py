@@ -506,6 +506,62 @@ async def test_banca_accepts_quote_with_minor_markdown_or_whitespace_diff(tmp_pa
     assert len(erros) == 1 and "S1P1" in erros[0]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chave_correcao", ["correcao_especifica", "correcao específica", "correção"])
+async def test_banca_accepts_correcao_variants_missing_parecer_and_reallocates_local(chave_correcao, tmp_path):
+    class Banca:
+        api_key = "test"
+
+        async def generate(self, prompt, **kwargs):
+            return json.dumps({
+                "apontamentos": [{
+                    "local": "S1P1",  # aponta errado para S1P1, mas trecho está em S1P2
+                    "trecho": "A segunda premissa exige evidência.",
+                    "problema": "Afirmação sem apoio empírico.",
+                    chave_correcao: "Incluir dados ou referência normativa.",
+                    "severidade": "material",
+                }],
+            })
+
+    state = DocumentoAcademicoState(
+        capitulos={"Método": "Primeira premissa válida.\n\nA segunda premissa exige evidência."},
+        resumo="Resumo.",
+        abstract="Abstract.",
+    )
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, parecer = await banca.submeter_a_banca_sintetica(state)
+    assert len(erros) == 1
+    assert erros[0].startswith("S1P2 —")
+    assert "Incluir dados ou referência normativa." in erros[0]
+    assert "1 apontamento(s)" in parecer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"parecer": "ok", "apontamentos": "invalido"},
+        {"parecer": "ok", "apontamentos": [{"local": "S1P1", "trecho": "...", "problema": "x", "correcao": "y"}]},
+    ],
+)
+async def test_banca_rejects_invalid_apontamentos_or_punctuation_only_trecho(payload, tmp_path):
+    class Banca:
+        api_key = "test"
+
+        async def generate(self, prompt, **kwargs):
+            return json.dumps(payload)
+
+    state = DocumentoAcademicoState(
+        capitulos={"Método": "Texto válido do artigo."},
+        resumo="Resumo.",
+        abstract="Abstract.",
+    )
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, _ = await banca.submeter_a_banca_sintetica(state)
+    assert len(erros) == 1
+    assert "Revisão argumentativa e bilíngue pendente" in erros[0]
+
+
 
 
 
