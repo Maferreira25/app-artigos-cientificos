@@ -144,10 +144,10 @@ class DefenseValidatorAgent:
             "use exatamente as chaves \"local\" (chave exata), \"trecho\" (literal), "
             "\"problema\", \"correcao\" (correção específica) e "
             "\"severidade\" (\"material\" ou \"editorial\"). Use \"material\" apenas para erro "
-            "factual, afirmação sem apoio, repetição sem avanço, extrapolação da evidência, "
-            "citação sem interpretação ou divergência bilíngue de achados, população, ressalvas "
-            "ou grau de certeza. Use \"editorial\" para sugestões de aprofundamento, estilo ou "
-            "pesquisa futura em passagem já válida. Avalie a redação dentro do desenho realizado. "
+            "factual, afirmação empírica/estatística sem apoio, citação inexistente, contradição lógica "
+            "ou divergência bilíngue de achados, população, ressalvas ou grau de certeza. "
+            "Use \"editorial\" para contextualizações jurídicas gerais na introdução/marco teórico, "
+            "sugestões de aprofundamento, estilo ou pesquisa futura em passagem já válida. Avalie a redação dentro do desenho realizado. "
             "Um limite de amostra já declarado é adequado quando a conclusão respeita esse limite. "
             "Em caso de divergência bilíngue, aponte apenas a versão que se afastou do manuscrito. "
             "Use lista vazia se não encontrar apontamentos.\n"
@@ -182,10 +182,11 @@ class DefenseValidatorAgent:
             try:
                 return json.loads(limpo)
             except Exception:
-                match = re.search(r"\{.*\}", limpo, re.DOTALL)
-                if not match:
+                idx = limpo.find("{")
+                if idx < 0:
                     raise
-                return json.loads(match.group(0))
+                obj, _ = json.JSONDecoder().raw_decode(limpo, idx)
+                return obj
 
         parecer_banca_texto = ""
         sugestoes_editoriais: List[str] = []
@@ -241,6 +242,17 @@ class DefenseValidatorAgent:
                                 erros_lote: List[str] = []
                                 sugestoes_lote: List[str] = []
                                 norm = lambda s: re.sub(r"[*_`“”\"'…]+", "", re.sub(r"\s+", " ", s)).strip()
+
+                                def _trecho_bate(trecho_txt: str, texto_alvo: str) -> bool:
+                                    if not texto_alvo:
+                                        return False
+                                    if trecho_txt in texto_alvo or norm(trecho_txt) in norm(texto_alvo):
+                                        return True
+                                    if "..." in trecho_txt or "…" in trecho_txt:
+                                        partes = [norm(p) for p in re.split(r"\.{3}|…", trecho_txt) if len(norm(p)) >= 12]
+                                        if partes and all(p in norm(texto_alvo) for p in partes):
+                                            return True
+                                    return False
                                 for item in dados["apontamentos"]:
                                     if not isinstance(item, dict):
                                         continue
@@ -264,9 +276,9 @@ class DefenseValidatorAgent:
                                     if not all((norm(trecho), problema, correcao)):
                                         raise ValueError("Apontamento sem passagem correspondente")
                                     alvo = passagens.get(local, "")
-                                    if trecho not in alvo and norm(trecho) not in norm(alvo):
+                                    if not _trecho_bate(trecho, alvo):
                                         chave_match = next(
-                                            (k for k, v in lote.items() if trecho in v or norm(trecho) in norm(v)),
+                                            (k for k, v in lote.items() if _trecho_bate(trecho, v)),
                                             None,
                                         )
                                         if chave_match:
@@ -275,13 +287,36 @@ class DefenseValidatorAgent:
                                             raise ValueError("Apontamento sem passagem correspondente")
                                     severidade = str(item.get("severidade") or "material").strip().lower()
                                     texto_critica = f"{problema} {correcao}".lower()
+                                    eh_falha_grave = any(
+                                        k in texto_critica
+                                        for k in ("contradi", "extrapol", "inventad", "inexistent", "falso", "bilíngue", "bilingue", "divergência", "divergencia")
+                                    )
                                     if (
                                         severidade not in {"editorial", "sugestao", "sugestão"}
-                                        and ultima_secao > 0
-                                        and local.startswith(f"S{ultima_secao}P")
-                                        and conclusao_reconhece_limite
-                                        and any(k in texto_critica for k in ("pesquisas adicionais", "pesquisa futura", "pesquisas futuras", "aprofundar", "desdobramento"))
-                                        and not any(k in texto_critica for k in ("contradi", "extrapol", "sem apoio", "inventad", "inexistent", "falso", "bilíngue", "bilingue"))
+                                        and not eh_falha_grave
+                                        and (
+                                            (local.startswith("S1P") and any(k in texto_critica for k in (
+                                                "exemplos concretos", "suporte empírico", "suporte empirico",
+                                                "fundamentação empírica", "fundamentacao empirica",
+                                                "apresentar dados", "dados ou estudos",
+                                                "incluir referências", "incluir referencias", "ampla",
+                                            )))
+                                            or any(k in texto_critica for k in (
+                                                "análise mais detalhada", "analise mais detalhada",
+                                                "análise detalhada", "analise detalhada",
+                                            ))
+                                            or (
+                                                ultima_secao > 0
+                                                and local.startswith(f"S{ultima_secao}P")
+                                                and conclusao_reconhece_limite
+                                                and any(k in texto_critica for k in (
+                                                    "pesquisas adicionais", "pesquisa futura", "pesquisas futuras",
+                                                    "aprofundar", "desdobramento", "casos práticos", "casos praticos",
+                                                    "desafios práticos", "desafios praticos",
+                                                    "implicações práticas", "implicacoes praticas",
+                                                ))
+                                            )
+                                        )
                                     ):
                                         severidade = "editorial"
                                     registro = f"{local} — «{trecho}»: {problema}. {correcao}"

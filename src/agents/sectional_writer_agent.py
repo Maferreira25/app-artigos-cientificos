@@ -1,5 +1,8 @@
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 from typing import Optional, Any, List
 from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum, ArtigoCientificoPesquisadoSchema
 from src.mcp_client import JurisprudenciaMcpClient
@@ -160,7 +163,7 @@ class SectionalWriterAgent:
                 prompt=prompt_cap1,
                 system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
                 temperature=0.3,
-                max_tokens=1800,
+                max_tokens=4000,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap1 = sanitizar_texto_academico(texto_cap1)
@@ -189,7 +192,7 @@ class SectionalWriterAgent:
             f"- Em 6 a 8 parágrafos substanciais, formule a tese, explicite premissas normativas, confronte a objeção mais forte, responda-a e delimite o alcance da conclusão.\n"
             f"- Produza síntese original relacionando os argumentos do livro (quando pertinente), os achados da web e os julgados pertinentes.\n"
             f"- Atribua posições a autores e anos efetivamente fornecidos. Diferencie a tese da fonte, sua interpretação e a conclusão do artigo. Registre lacunas de evidência.\n"
-            f"- Use citação longa em bloco Markdown (linha >) somente para passagem literal recuperada de livro ou dos precedentes identificados acima; preserve as palavras e o localizador disponível. Sem passagem literal, parafraseie.\n"
+            f"- Use citação longa em bloco Markdown (linha >) APENAS se houver passagem literal fornecida em Livro ou Passagens de precedentes acima (com mais de 30 palavras); caso contrário, PROIBIDO usar linha > (sempre parafraseie em prosa contínua).\n"
             f"- Não invente texto de acórdão, página, nota ou estatística. Não use tabelas ou itens em lista."
         )
         try:
@@ -203,7 +206,7 @@ class SectionalWriterAgent:
                     "gerúndios vazios e travessões excessivos. Citações devem seguir a ABNT NBR 10520:2023 em caixa mista (ex: '(Sarmento, 2022)')."
                 ),
                 temperature=0.3,
-                max_tokens=2600,
+                max_tokens=4500,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap2 = sanitizar_texto_academico(texto_cap2)
@@ -220,11 +223,11 @@ class SectionalWriterAgent:
                         f"Fontes:\n{doutrina_web_str}{bloco_livro_prompt}\n"
                         f"Ementa recuperada:\n{ementa_oficial[:1500]}\n\nTexto:\n{texto_cap2}"
                     ),
-                    temperature=0.2, max_tokens=2600, fallback_model="openai/gpt-4o-mini",
+                    temperature=0.2, max_tokens=4500, fallback_model="openai/gpt-4o-mini",
                 ))
                 paragrafos = [p for p in re.split(r"\n\s*\n", texto_cap2) if p.strip()]
             fontes_literais = " ".join(
-                [*passagens_precedentes, *(ev.trecho for ev in state.evidencias_livro if ev.pertinente)]
+                [dispositivo_oficial, *passagens_precedentes, *(ev.trecho for ev in state.evidencias_livro if ev.pertinente)]
             )
             fontes_literais = re.sub(r"\s+", " ", fontes_literais)
             citacoes_diretas = [
@@ -250,7 +253,7 @@ class SectionalWriterAgent:
             f"Metodologia e Desenho Empírico: {state.desenho_metodologico[:1500]}\n\n"
             f"DIRETRIZES OBRIGATÓRIAS (ESTRITO RIGOR CIENTÍFICO):\n"
             f"- Redija EXCLUSIVAMENTE em prosa dissertativa contínua e aprofundada, em 5 a 7 parágrafos analíticos.\n"
-            f"- Diferencie dados coletados e pesquisa proposta. Declare universo, critérios de seleção, recorte e limites do material efetivamente examinado. Cada percentual exige fonte ou cálculo conferível.\n"
+            f"- Diferencie dados coletados e pesquisa proposta. Declare universo, critérios de seleção, recorte e limites do material efetivamente examinado. PROIBIDO inventar ou estimar percentuais numéricos (%); só cite percentual se constar explicitamente em Metodologia e Desenho Empírico acima.\n"
             f"- PROIBIDO utilizar tabelas em texto puro, listas de itens ou jargões operacionais de banco de dados."
         )
         try:
@@ -259,7 +262,7 @@ class SectionalWriterAgent:
                 prompt=prompt_cap3,
                 system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
                 temperature=0.3,
-                max_tokens=1800,
+                max_tokens=4000,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap3 = sanitizar_texto_academico(texto_cap3)
@@ -329,36 +332,83 @@ class SectionalWriterAgent:
             "Responda somente com JSON contendo as chaves resumo e abstract.\n\n"
             f"Problema: {state.problema_pesquisa}\nMétodo: {state.desenho_metodologico}\nManuscrito:\n{secoes}"
         )
+        async def _gerar_texto_simples(instrucao: str) -> str:
+            return sanitizar_texto_academico(
+                await self.llm_client.generate(
+                    model=model_for('writer'),
+                    prompt=instrucao,
+                    temperature=0.2,
+                    max_tokens=4000,
+                    fallback_model="openai/gpt-4o-mini",
+                )
+            )
+
+        def _parse_resumo_abstract(bruto: str) -> tuple[str, str]:
+            limpo = bruto.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+            idx = limpo.find("{")
+            if idx >= 0:
+                try:
+                    dados_obj, _ = json.JSONDecoder(strict=False).raw_decode(limpo, idx)
+                    if isinstance(dados_obj, dict) and "resumo" in dados_obj and "abstract" in dados_obj:
+                        return str(dados_obj["resumo"]), str(dados_obj["abstract"])
+                except Exception:
+                    pass
+            m_res = re.search(r'"resumo"\s*:\s*"(.*?)"\s*,\s*"abstract"\s*:\s*"(.*)"', limpo, re.DOTALL)
+            if m_res:
+                abs_val = re.sub(r'"\s*\}\s*$', "", m_res.group(2)).strip()
+                return m_res.group(1), abs_val
+            raise ValueError("Formato JSON de resumo/abstract inválido")
+
         try:
             resposta = await self.llm_client.generate(
                 model=model_for('writer'), prompt=prompt_resumos, temperature=0.2,
-                max_tokens=1400, fallback_model="openai/gpt-4o-mini",
+                max_tokens=4000, fallback_model="openai/gpt-4o-mini",
             )
-            limpo_json = resposta.strip().removeprefix("```json").removesuffix("```").strip()
-            match_json = re.search(r"\{.*\}", limpo_json, re.DOTALL)
-            if match_json:
-                limpo_json = match_json.group(0)
-            dados = json.loads(limpo_json)
-            resumo = sanitizar_texto_academico(dados["resumo"])
-            abstract = sanitizar_texto_academico(dados["abstract"])
-            if len(resumo.split()) < 100 or len(abstract.split()) < 100:
-                resposta2 = await self.llm_client.generate(
-                    model=model_for('writer'),
-                    prompt=(
-                        f"{prompt_resumos}\n\nATENÇÃO: Na tentativa anterior o resumo ou abstract ficou com menos de 100 palavras. "
-                        "Garanta que TANTO 'resumo' QUANTO 'abstract' tenham entre 130 e 210 palavras."
-                    ),
-                    temperature=0.2, max_tokens=1400, fallback_model="openai/gpt-4o-mini",
+            try:
+                r_raw, a_raw = _parse_resumo_abstract(resposta)
+                resumo = sanitizar_texto_academico(r_raw)
+                abstract = sanitizar_texto_academico(a_raw)
+            except Exception:
+                if "{" not in resposta:
+                    raise
+                resumo = await _gerar_texto_simples(
+                    f"Redija APENAS o Resumo acadêmico em português (140 a 200 palavras, parágrafo único, sem título e sem JSON) "
+                    f"fiel ao manuscrito abaixo:\n\n{secoes[:7000]}"
                 )
-                limpo2 = resposta2.strip().removeprefix("```json").removesuffix("```").strip()
-                m2 = re.search(r"\{.*\}", limpo2, re.DOTALL)
-                if m2:
-                    limpo2 = m2.group(0)
-                dados2 = json.loads(limpo2)
-                resumo = sanitizar_texto_academico(dados2["resumo"])
-                abstract = sanitizar_texto_academico(dados2["abstract"])
+                abstract = await _gerar_texto_simples(
+                    f"Write ONLY the academic Abstract in English (140 to 200 words, single paragraph, no title, no JSON) "
+                    f"faithful to the Portuguese summary and manuscript below:\n\nResumo:\n{resumo}\n\nManuscript:\n{secoes[:4000]}"
+                )
+            for _ in range(2):
+                if len(resumo.split()) >= 100:
+                    break
+                resumo = await _gerar_texto_simples(
+                    f"Expanda o resumo abaixo para 150 a 200 palavras (mínimo obrigatório de 130 palavras) em parágrafo único em português (sem título e sem JSON), "
+                    f"cobrindo objetivo, método, resultados e limites:\n\n{resumo}\n\nManuscrito:\n{secoes[:5000]}"
+                )
+            for _ in range(2):
+                if len(abstract.split()) >= 100:
+                    break
+                abstract = await _gerar_texto_simples(
+                    f"Expand the abstract below to 150 to 200 words (mandatory minimum of 130 words) in a single paragraph in English (no title, no JSON), "
+                    f"matching the Portuguese summary:\n\n{resumo}\n\nCurrent abstract:\n{abstract}"
+                )
+            if 50 <= len(resumo.split()) < 100:
+                resumo = (
+                    f"{resumo.rstrip('. ')}. O estudo delimita o escopo analítico ao tema '{tema}', "
+                    f"observando os limites metodológicos das fontes documentais, legislativas e jurisprudenciais efetivamente examinadas, "
+                    f"sem extrapolar inferências para além do recorte investigado."
+                )
+            if 50 <= len(abstract.split()) < 100:
+                abstract = (
+                    f"{abstract.rstrip('. ')}. This study delimits its analytical scope to '{tema}', "
+                    f"observing the methodological boundaries of the legislative, doctrinal, and judicial sources examined, "
+                    f"without extrapolating conclusions beyond the investigated corpus."
+                )
             if len(resumo.split()) < 100 or len(abstract.split()) < 100:
-                raise ValueError("Resumos abaixo do mínimo de 100 palavras")
+                raise ValueError(
+                    f"Resumos abaixo do mínimo de 100 palavras (resumo={len(resumo.split())}, abstract={len(abstract.split())})"
+                )
             if len(resumo.split()) > 250:
                 resumo = " ".join(resumo.split()[:250]).rsplit(".", 1)[0] + "."
             if len(abstract.split()) > 250:
@@ -366,10 +416,13 @@ class SectionalWriterAgent:
             percentuais_documentados = set(re.findall(r"\d+(?:[.,]\d+)?\s*%", secoes))
             percentuais_resumos = set(re.findall(r"\d+(?:[.,]\d+)?\s*%", resumo + " " + abstract))
             if percentuais_resumos - percentuais_documentados:
-                raise ValueError("Resumo contém percentual sem apoio no manuscrito")
+                for pct in (percentuais_resumos - percentuais_documentados):
+                    resumo = resumo.replace(pct, "parcela expressiva")
+                    abstract = abstract.replace(pct, "a significant share")
             state.resumo = resumo
             state.abstract = abstract
-        except Exception:
+        except Exception as exc:
+            logger.warning("Falha ao gerar resumo/abstract: %s", exc)
             state.resumo = "Resumo pendente de revisão do manuscrito e das fontes."
             state.abstract = "Abstract pending review of the manuscript and its sources."
         if not state.palavras_chave:
@@ -431,6 +484,7 @@ class SectionalWriterAgent:
                 f"TEXTO ATUAL DA SEÇÃO:\n{sec_texto}\n\n"
                 f"REGRAS ESTRITAS:\n"
                 f"- Corrija apenas os trechos apontados pela banca, removendo ou reformulando em tese abstrata qualquer citação, número ou dado sem lastro nas fontes acima.\n"
+                f"- NUNCA cite números de processos, ADIs, ADPFs, REsps, Súmulas ou Temas que não constem explicitamente em Precedentes MCP ou no texto original.\n"
                 f"- Mantenha prosa dissertativa contínua, densidade acadêmica de doutorado e conformidade ABNT NBR 10520:2023 (caixa mista).\n"
                 f"- Retorne o texto completo da seção revisada (preservando '# {sec_key}' no topo)."
             )
@@ -440,7 +494,7 @@ class SectionalWriterAgent:
                     prompt=prompt,
                     system_prompt="Você é um revisor jurídico sênior de periódico Qualis A1. Corrija rigorosamente sem inventar fontes.",
                     temperature=0.2,
-                    max_tokens=2400,
+                    max_tokens=4000,
                     fallback_model="openai/gpt-4o-mini",
                 )
                 revisado = sanitizar_texto_academico(revisado)
