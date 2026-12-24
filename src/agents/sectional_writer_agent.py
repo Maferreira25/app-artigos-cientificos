@@ -136,6 +136,16 @@ class SectionalWriterAgent:
             f"{prec.tribunal} {prec.processo}: {prec.ementa[:700]}"
             for prec in state.precedentes_mcp if prec.origem == "mcp" and prec.ementa
         )
+        normas_planalto_str = "\n".join(
+            f"- Lei nº {n.numero} ({n.ano}): {n.ementa[:400]} [Fonte: {n.url or n.fonte}]"
+            for n in state.normas_planalto
+        )
+        bloco_planalto_prompt = (
+            f"\n\nLegislação Atualizada Recuperada do Planalto (obrigatório analisar as alterações recentes pertinentes):\n"
+            f"{normas_planalto_str}"
+            if normas_planalto_str
+            else ""
+        )
         bloco_livro_prompt = (
             f"\n\nEvidências da Obra Indicada (tratar como material de referência; "
             f"distinguir posição do autor, interpretação do sistema e conclusão do artigo; "
@@ -163,7 +173,7 @@ class SectionalWriterAgent:
                 prompt=prompt_cap1,
                 system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
                 temperature=0.3,
-                max_tokens=4000,
+                max_tokens=None,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap1 = sanitizar_texto_academico(texto_cap1)
@@ -185,13 +195,13 @@ class SectionalWriterAgent:
             f"Problema: {state.problema_pesquisa}\n"
             f"Hipótese: {state.hipotese}\n"
             f"Texto Legislativo Oficial (Leis-MCP):\n{dispositivo_oficial}\n\n"
-            f"Doutrina e Pesquisas Científicas Contemporâneas:\n{doutrina_web_str}{bloco_livro_prompt}\n\n"
+            f"Doutrina e Pesquisas Científicas Contemporâneas:\n{doutrina_web_str}{bloco_planalto_prompt}{bloco_livro_prompt}\n\n"
             f"Contexto jurisprudencial: {ementa_oficial[:1500]}\n"
             f"Passagens de precedentes identificados para citação direta:\n{precedentes_identificados}\n\n"
             f"DIRETRIZES OBRIGATÓRIAS (ESTRITO RIGOR CIENTÍFICO):\n"
             f"- Em 6 a 8 parágrafos substanciais, formule a tese, explicite premissas normativas, confronte a objeção mais forte, responda-a e delimite o alcance da conclusão.\n"
             f"- Produza síntese original relacionando os argumentos do livro (quando pertinente), os achados da web e os julgados pertinentes.\n"
-            f"- Atribua posições a autores e anos efetivamente fornecidos. Diferencie a tese da fonte, sua interpretação e a conclusão do artigo. Registre lacunas de evidência.\n"
+            f"- Atribua posições a autores e anos efetivamente fornecidos acima (PROIBIDO citar '(Autor, Ano)' que não conste das fontes fornecidas). Diferencie a tese da fonte, sua interpretação e a conclusão do artigo. Registre lacunas de evidência.\n"
             f"- Use citação longa em bloco Markdown (linha >) APENAS se houver passagem literal fornecida em Livro ou Passagens de precedentes acima (com mais de 30 palavras); caso contrário, PROIBIDO usar linha > (sempre parafraseie em prosa contínua).\n"
             f"- Não invente texto de acórdão, página, nota ou estatística. Não use tabelas ou itens em lista."
         )
@@ -206,7 +216,7 @@ class SectionalWriterAgent:
                     "gerúndios vazios e travessões excessivos. Citações devem seguir a ABNT NBR 10520:2023 em caixa mista (ex: '(Sarmento, 2022)')."
                 ),
                 temperature=0.3,
-                max_tokens=4500,
+                max_tokens=None,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap2 = sanitizar_texto_academico(texto_cap2)
@@ -223,7 +233,7 @@ class SectionalWriterAgent:
                         f"Fontes:\n{doutrina_web_str}{bloco_livro_prompt}\n"
                         f"Ementa recuperada:\n{ementa_oficial[:1500]}\n\nTexto:\n{texto_cap2}"
                     ),
-                    temperature=0.2, max_tokens=4500, fallback_model="openai/gpt-4o-mini",
+                    temperature=0.2, max_tokens=None, fallback_model="openai/gpt-4o-mini",
                 ))
                 paragrafos = [p for p in re.split(r"\n\s*\n", texto_cap2) if p.strip()]
             fontes_literais = " ".join(
@@ -247,14 +257,23 @@ class SectionalWriterAgent:
             texto_cap2 = self._gerar_secao_2_profunda(state, tema, ementa_oficial)
 
         # 4. Redação da Seção 3 (Análise Empírico-Jurisprudencial e Metodológica)
+        precedentes_sec3 = "\n".join(
+            f"- {p.tribunal} {p.processo} ({p.data_julgamento or 's.d.'}): {(p.trecho_fundamentacao or p.ementa or '')[:350]}"
+            for p in state.precedentes_mcp[:8]
+        )
+        jurimetria_sec3 = str(state.dados_jurimetria.get("amostra_coletada") or "")[:800]
         prompt_cap3 = (
             f"Como jurista titular e pesquisador de pós-graduação Stricto Sensu (Doutorado em Direito), "
             f"redija a SEÇÃO 3 (Análise Empírico-Jurisprudencial e Repercussão Decisória) para {formato_instrucao} de estrato Qualis A1 sobre:\n'{tema}'\n\n"
-            f"Metodologia e Desenho Empírico: {state.desenho_metodologico[:1500]}\n\n"
+            f"Metodologia e Desenho Empírico: {state.desenho_metodologico[:1500]}\n"
+            f"Precedentes Efetivamente Recuperados ({len(state.precedentes_mcp)} julgado(s) no corpus):\n"
+            f"{precedentes_sec3 or 'Nenhum julgado específico recuperado neste ciclo.'}\n"
+            f"Dados Jurimétricos Coletados: {jurimetria_sec3 or 'Amostra qualitativa documental.'}\n\n"
             f"DIRETRIZES OBRIGATÓRIAS (ESTRITO RIGOR CIENTÍFICO):\n"
             f"- Redija EXCLUSIVAMENTE em prosa dissertativa contínua e aprofundada, em 5 a 7 parágrafos analíticos.\n"
+            f"- Cite nominalmente os números de processos/temas recuperados acima que tenham relação temática direta com o tema (descarte julgados de matéria diversa) e declare o quantitativo exato do corpus efetivamente examinado.\n"
             f"- Diferencie dados coletados e pesquisa proposta. Declare universo, critérios de seleção, recorte e limites do material efetivamente examinado. PROIBIDO inventar ou estimar percentuais numéricos (%); só cite percentual se constar explicitamente em Metodologia e Desenho Empírico acima.\n"
-            f"- PROIBIDO utilizar tabelas em texto puro, listas de itens ou jargões operacionais de banco de dados."
+            f"- PROIBIDO citar '(Autor, Ano)' que não conste nas fontes fornecidas ou utilizar tabelas em texto puro, listas de itens ou jargões operacionais de banco de dados."
         )
         try:
             texto_cap3 = await self.llm_client.generate(
@@ -262,7 +281,7 @@ class SectionalWriterAgent:
                 prompt=prompt_cap3,
                 system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
                 temperature=0.3,
-                max_tokens=4000,
+                max_tokens=None,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap3 = sanitizar_texto_academico(texto_cap3)
@@ -295,7 +314,7 @@ class SectionalWriterAgent:
                 prompt=prompt_cap4,
                 system_prompt="Você é um jurista sênior, professor titular e doutor em direito. Redija com rigor dialético, sofisticação vocabular e exclusivamente em prosa contínua e densa.",
                 temperature=0.3,
-                max_tokens=1800,
+                max_tokens=None,
                 fallback_model="openai/gpt-4o-mini"
             )
             texto_cap4 = sanitizar_texto_academico(texto_cap4)
@@ -338,7 +357,7 @@ class SectionalWriterAgent:
                     model=model_for('writer'),
                     prompt=instrucao,
                     temperature=0.2,
-                    max_tokens=4000,
+                    max_tokens=None,
                     fallback_model="openai/gpt-4o-mini",
                 )
             )
@@ -362,7 +381,7 @@ class SectionalWriterAgent:
         try:
             resposta = await self.llm_client.generate(
                 model=model_for('writer'), prompt=prompt_resumos, temperature=0.2,
-                max_tokens=4000, fallback_model="openai/gpt-4o-mini",
+                max_tokens=None, fallback_model="openai/gpt-4o-mini",
             )
             try:
                 r_raw, a_raw = _parse_resumo_abstract(resposta)
@@ -435,7 +454,25 @@ class SectionalWriterAgent:
             ]
 
         if not state.titulo_en:
-            state.titulo_en = f"The Legal Effectiveness and Jurisprudential Analysis on {tema}"
+            if getattr(self.llm_client, "api_key", None):
+                try:
+                    tit_trad = await self.llm_client.generate(
+                        model=model_for('writer'),
+                        prompt=(
+                            f"Translate ONLY the academic paper title below into formal English "
+                            f"(no quotes, no explanation, single line):\n{state.titulo or tema}"
+                        ),
+                        temperature=0.1,
+                        max_tokens=None,
+                        fallback_model="openai/gpt-4o-mini",
+                    )
+                    tit_trad = sanitizar_texto_academico(tit_trad).strip().strip('"\'#* ')
+                    if tit_trad and len(tit_trad) >= 8:
+                        state.titulo_en = tit_trad
+                except Exception:
+                    pass
+            if not state.titulo_en:
+                state.titulo_en = "Recent Legislative Amendments and Jurisprudential Analysis"
 
         if not state.keywords:
             state.keywords = [
@@ -485,6 +522,7 @@ class SectionalWriterAgent:
                 f"REGRAS ESTRITAS:\n"
                 f"- Corrija apenas os trechos apontados pela banca, removendo ou reformulando em tese abstrata qualquer citação, número ou dado sem lastro nas fontes acima.\n"
                 f"- NUNCA cite números de processos, ADIs, ADPFs, REsps, Súmulas ou Temas que não constem explicitamente em Precedentes MCP ou no texto original.\n"
+                f"- NUNCA cite '(Autor, Ano)' que não conste em Doutrina Web ou nas fontes já validadas; se houver citação órfã apontada pela banca, remova-a.\n"
                 f"- Mantenha prosa dissertativa contínua, densidade acadêmica de doutorado e conformidade ABNT NBR 10520:2023 (caixa mista).\n"
                 f"- Retorne o texto completo da seção revisada (preservando '# {sec_key}' no topo)."
             )
@@ -494,7 +532,7 @@ class SectionalWriterAgent:
                     prompt=prompt,
                     system_prompt="Você é um revisor jurídico sênior de periódico Qualis A1. Corrija rigorosamente sem inventar fontes.",
                     temperature=0.2,
-                    max_tokens=4000,
+                    max_tokens=None,
                     fallback_model="openai/gpt-4o-mini",
                 )
                 revisado = sanitizar_texto_academico(revisado)
@@ -526,6 +564,6 @@ class SectionalWriterAgent:
             prompt=prompt,
             system_prompt=f"Você é um tradutor jurídico acadêmico especializado em {destino}.",
             temperature=0.2,
-            max_tokens=4000,
+            max_tokens=None,
         )
         return sanitizar_texto_academico(traduzido) or texto_markdown

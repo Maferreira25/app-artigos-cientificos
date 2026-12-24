@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import logging
 import re
 from typing import List, Dict, Any, Optional
@@ -30,14 +31,16 @@ class AcademicWebResearcher:
         pos_words.sort(key=lambda x: x[0])
         return " ".join(w for _, w in pos_words)
 
-    async def pesquisar_openalex(self, tema: str, limite: int = 5) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def pesquisar_openalex(self, tema: str, limite: int = 5, ano_minimo: Optional[int] = None) -> List[ArtigoCientificoPesquisadoSchema]:
         """Pesquisa artigos científicos indexados na base mundial aberta OpenAlex (com DOI, periódicos e resumos)."""
         url = "https://api.openalex.org/works"
-        params = {
+        params: Dict[str, Any] = {
             "search": tema,
             "per-page": limite,
             "sort": "relevance_score:desc"
         }
+        if ano_minimo:
+            params["filter"] = f"from_publication_date:{ano_minimo}-01-01"
         artigos: List[ArtigoCientificoPesquisadoSchema] = []
 
         try:
@@ -83,7 +86,7 @@ class AcademicWebResearcher:
                             fonte_pesquisa="openalex"
                         ))
         except Exception as exc:
-            logger.warning("Falha ao consultar OpenAlex para '%s': %s", tema, exc)
+            logger.warning("Falha ao consultar Crossref para '%s': %s", tema, exc)
 
         return artigos
 
@@ -139,7 +142,7 @@ class AcademicWebResearcher:
                             fonte_pesquisa="crossref"
                         ))
         except Exception as exc:
-            logger.warning("Falha ao consultar OpenAlex para '%s': %s", tema, exc)
+            logger.warning("Falha ao consultar Crossref para '%s': %s", tema, exc)
 
         return artigos
 
@@ -188,16 +191,26 @@ class AcademicWebResearcher:
         return artigos
 
     async def pesquisar_tudo(self, tema: str, max_total: int = 12) -> List[ArtigoCientificoPesquisadoSchema]:
-        """Executa buscas simultâneas em múltiplos repositórios com deduplicação semântica."""
-        # Limpar tema para buscas científicas assertivas
+        """Executa buscas simultâneas em múltiplos repositórios com foco em aderência temática e atualidade."""
+        stopwords = {
+            "sobre", "entre", "como", "para", "pelo", "pela", "pelos", "pelas",
+            "analise", "análise", "recentes", "alteracoes", "alterações",
+            "inovacoes", "inovações", "enfrentamento", "ambito", "âmbito", "estudo",
+        }
         tema_busca = re.sub(r"[_\-]+", " ", tema).strip()
-        palavras_chave = " ".join([p for p in tema_busca.split() if len(p) > 3][:6])
+        tokens_uteis = [
+            p for p in re.findall(r"[a-zA-ZÀ-ÿ]{4,}", tema_busca)
+            if p.lower() not in stopwords
+        ]
+        palavras_chave = " ".join(tokens_uteis[:6]) or " ".join(p for p in tema_busca.split() if len(p) > 3)[:6]
+        ano_recente = max(2021, datetime.now().year - 4)
 
-        # Disparo assíncrono paralelo
+        # Disparo assíncrono paralelo (incluindo janela recente no OpenAlex)
         tarefas = [
-            self.pesquisar_openalex(palavras_chave, limite=6),
+            self.pesquisar_openalex(palavras_chave, limite=6, ano_minimo=ano_recente),
+            self.pesquisar_openalex(palavras_chave, limite=5),
             self.pesquisar_crossref(palavras_chave, limite=6),
-            self.pesquisar_repositorios_juridicos_ddg(palavras_chave, limite=4)
+            self.pesquisar_repositorios_juridicos_ddg(palavras_chave, limite=4),
         ]
 
         resultados = await asyncio.gather(*tarefas, return_exceptions=True)

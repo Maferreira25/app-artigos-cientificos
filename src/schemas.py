@@ -143,6 +143,16 @@ class FigureArtifactSchema(BaseModel):
     secao_destino: str
 
 
+class NormaPlanaltoSchema(BaseModel):
+    numero: str
+    ano: str = ""
+    url: str = ""
+    ementa: str = ""
+    dispositivos_alterados: List[str] = Field(default_factory=list)
+    data_acesso: str = ""
+    fonte: str = "planalto"
+
+
 class BookEvidenceSchema(BaseModel):
     evidence_id: str
     book_id: str
@@ -188,6 +198,7 @@ class DocumentoAcademicoState(BaseModel):
     artigos_pesquisados_web: List[ArtigoCientificoPesquisadoSchema] = Field(default_factory=list)
     referencias_registradas: List[ArtigoCientificoPesquisadoSchema] = Field(default_factory=list)
     estudos_empiricos_web: List[str] = Field(default_factory=list)
+    normas_planalto: List[NormaPlanaltoSchema] = Field(default_factory=list)
     capitulos: Dict[str, str] = Field(default_factory=dict) # chave: titulo do capitulo/secao, valor: texto markdown
     pareceres_gates: Dict[str, ParecerRevisaoGeralSchema] = Field(default_factory=dict)
     gate_atual: GateAvaliadoEnum = GateAvaliadoEnum.GATE_1_EPISTEMICO

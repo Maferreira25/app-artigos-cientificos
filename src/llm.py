@@ -86,7 +86,7 @@ class LlmClient:
         prompt: str,
         system_prompt: Optional[str] = None,
         temperature: float = 0.3,
-        max_tokens: int = 4000,
+        max_tokens: Optional[int] = None,
         fallback_model: Optional[str] = None
     ) -> str:
         """Gera texto via o provedor configurado (híbrido por modelo), com retries e fallback resiliente."""
@@ -131,7 +131,7 @@ class LlmClient:
         model: str,
         messages: List[Dict[str, str]],
         temperature: float,
-        max_tokens: int,
+        max_tokens: Optional[int] = None,
         fallback_model: Optional[str] = None,
         api_key: Optional[str] = None,
         base_url: str = "https://openrouter.ai/api/v1",
@@ -140,8 +140,9 @@ class LlmClient:
             "model": model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
         }
+        if max_tokens is not None and max_tokens > 0:
+            payload["max_tokens"] = max_tokens
         headers = dict(self.headers)
         chave = api_key or self.api_key
         if chave:
@@ -158,7 +159,7 @@ class LlmClient:
                         if afford_match:
                             afford_tokens = int(afford_match.group(1))
                             novo_max = max(350, afford_tokens - 50)
-                            if novo_max < payload.get("max_tokens", 4000):
+                            if payload.get("max_tokens") is None or novo_max < payload["max_tokens"]:
                                 payload["max_tokens"] = novo_max
                                 await asyncio.sleep(0.5)
                                 continue
@@ -193,13 +194,14 @@ class LlmClient:
         prompt: str,
         system_prompt: Optional[str],
         temperature: float,
-        max_tokens: int,
+        max_tokens: Optional[int] = None,
     ) -> str:
         target_model = (config.gemini_model or model) if "/" in model else model
         gen_config: Dict[str, Any] = {
             "temperature": temperature,
-            "maxOutputTokens": max_tokens,
         }
+        if max_tokens is not None and max_tokens > 0:
+            gen_config["maxOutputTokens"] = max_tokens
         thinking_level = (config.gemini_thinking_level or "").strip().upper()
         if thinking_level and any(p in target_model for p in ("gemini-2.5", "gemini-3", "gemini-4")):
             gen_config["thinkingConfig"] = {"thinkingLevel": thinking_level}

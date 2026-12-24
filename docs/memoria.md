@@ -200,3 +200,25 @@ Este documento registra cronologicamente todas as novas alterações, melhorias 
 - No frontend, cadastrar um PDF de teste autorizado, aguardar disponibilidade, selecioná-lo e gerar um artigo com tema conhecido. Conferir manualmente na página do PDF o argumento usado e abrir a fonte web citada. Repetir com livro fora de tema, sem livro, com a web indisponível e com dois artigos simultâneos com escolhas diferentes.
 - Fazer a primeira validação de escrita em destino isolado autorizado. Validar leitura do acervo compartilhado com as credenciais restritas. Registrar resultados reais por etapa, revisar o diff e reportar verificações pendentes antes de liberar a funcionalidade.
 
+---
+
+## [2026-12-24] — Busca Legislativa Automática no Planalto, Remoção de Teto de Tokens e Auditoria de Citações Órfãs
+
+### 1. Escopo das Alterações
+- **Cliente Legislativo do Planalto (`src/planalto_client.py` + `NormaPlanaltoSchema` em `src/schemas.py`):**
+  - Implementado `PlanaltoLegislationClient` com decodificação resiliente (`UTF-16LE/BE`, `UTF-8-SIG`, `UTF-8`, `CP1252`), extração automática de leis alteradoras recentes a partir de páginas consolidadas (`L11340.htm`), busca complementar via DDG (`site:planalto.gov.br/ccivil_03`) com filtro de aderência temática e fallback oficial via LexML SRU (`lexml.gov.br/busca/SRU`).
+- **Pesquisa Web e Revisão Bibliográfica (`src/web_researcher.py`, `src/agents/literature_review_agent.py`):**
+  - Refinamento de queries jurídicas no OpenAlex/Crossref com janela temporal recente (`from_publication_date`), ranking por aderência temática e atualidade, e injeção automática de `state.normas_planalto` no Gate 2 e no `RagStore`.
+- **Redação Sem Truncamento e Referências ABNT (`src/llm.py`, `src/agents/sectional_writer_agent.py`, `src/export_renderers/markdown_utils.py`):**
+  - `LlmClient.generate` passou a aceitar `max_tokens: Optional[int] = None` (sem teto artificial de saída, evitando corte por *reasoning tokens* em modelos pensantes como `gemini-3.8-flash`).
+  - Seção 2 recebe `state.normas_planalto`; Seção 3 recebe `state.precedentes_mcp` e `state.dados_jurimetria`; `titulo_en` traduzido via LLM; `# Referências` inclui normas do Planalto citadas no corpo em padrão ABNT NBR 6023.
+- **Auditoria Anti-Alucinação (`src/agents/defense_validator_agent.py`):**
+  - Reconhecimento de precedentes verificados de `mcp`/`qdrant`/`rag`/`oficial`/`datajud` via `CASE.search`, auditoria de citações `(Autor, Ano)` órfãs quando `web_pesquisa_executada=True`, correspondência tolerante de trechos longos com reticências/paráfrase leve e calibração editorial no Gate 5.
+
+### 2. Módulos Afetados
+- `src/planalto_client.py` (novo), `src/schemas.py`, `src/web_researcher.py`, `src/llm.py`, `src/agents/literature_review_agent.py`, `src/agents/sectional_writer_agent.py`, `src/agents/defense_validator_agent.py`, `src/export_renderers/markdown_utils.py`, `tests/test_planalto_and_quality_guards.py` (novo).
+
+### 3. Resultados dos Testes & Verificação
+- **Suíte `pytest`:** `157 passed, 5 skipped` (os 5 *skipped* são os testes opt-in de integração real).
+- **Pipeline CLI ponta a ponta (`Lei Maria da Penha`):** todos os 6 Quality Gates aprovados (`G1: 96.75`, `G2: 95.72`, `G3: 95.25`, `G4: 94.75`, `G5: 86.50`, `G6: 94.72`), gerando artigo de **6.268 palavras** com leis reais de 2024–2026 do Planalto (`14.994/2024`, `15.125/2025`, `15.212/2025`, `15.380/2026`, `15.383/2026`, `15.384/2026`, `15.438/2026`) e artigos científicos de 2024–2026.
+

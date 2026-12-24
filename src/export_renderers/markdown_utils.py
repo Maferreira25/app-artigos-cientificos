@@ -182,4 +182,32 @@ def gerar_referencias_tematicas(state: DocumentoAcademicoState) -> List[str]:
         if ref_livro not in refs:
             refs.append(ref_livro)
 
+    leis_ja_registradas: set[str] = set()
+    for norma in state.normas_planalto:
+        num_norma = norma.numero.strip()
+        if not num_norma:
+            continue
+        if num_norma.casefold() in body or num_norma.split("/")[0].casefold() in body:
+            num_base = num_norma.split("/")[0]
+            ano_n = norma.ano or (num_norma.split("/")[1] if "/" in num_norma else "")
+            ementa_n = f" {norma.ementa.strip().rstrip('.')}." if norma.ementa and norma.ementa.strip() else ""
+            url_n = f" Disponível em: <{norma.url}>." if norma.url else ""
+            acesso_n = f" Acesso em: {norma.data_acesso}." if norma.data_acesso else ""
+            ref_norma = f"BRASIL. *Lei nº {num_base}, de {ano_n}*.{ementa_n}{url_n}{acesso_n}"
+            leis_ja_registradas.add(num_norma.casefold())
+            if ref_norma not in refs:
+                refs.append(ref_norma)
+
+    from src.domain_fallbacks import obter_referencias_base_por_tema
+    for base_ref in obter_referencias_base_por_tema(state.tema):
+        leis = re.findall(r"\b\d{1,2}\.\d{3}/\d{4}\b", base_ref.casefold())
+        if any(lei in leis_ja_registradas for lei in leis):
+            continue
+        eh_cf = "constituição" in base_ref.casefold() and "constituição" in body
+        autor_match = re.match(r"^([A-ZÁÉÍÓÚÂÊÔÃÕÇ]+),", base_ref)
+        autor_citado = bool(autor_match and re.search(r"\b" + re.escape(autor_match.group(1).casefold()) + r"\b", body))
+        lei_citada = any(lei in body for lei in leis)
+        if (eh_cf or lei_citada or autor_citado) and base_ref not in refs:
+            refs.append(base_ref)
+
     return sorted(refs)

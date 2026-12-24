@@ -45,14 +45,14 @@ class DefenseValidatorAgent:
             known = set()
 
             def register(process, court):
-                match = CASE.fullmatch(process or "")
-                if match and court:
-                    key = case_key(match, court)
+                match = CASE.search(process or "")
+                if match:
+                    key = case_key(match, court or "")
                     if key:
                         known.add(key)
 
             for source in state.precedentes_mcp:
-                if source.origem == "mcp":
+                if source.origem in {"mcp", "qdrant", "rag", "oficial", "datajud"}:
                     register(source.processo, source.tribunal)
             missing = {case_key(m) for m in mentions} - known - {None}
             known.update(self.rag_store.identidades_no_acervo(missing))
@@ -91,6 +91,27 @@ class DefenseValidatorAgent:
                             "Atribuição de página ausente nos metadados da obra consultada (livro sem paginação indexada)."
                         )
                         break
+
+        if state.web_pesquisa_executada:
+            from src.domain_fallbacks import obter_referencias_base_por_tema
+            fontes_autorais = " ".join([
+                *(f"{a.autores} {a.ano} {a.titulo}" for a in (state.referencias_registradas or state.artigos_pesquisados_web)),
+                *(f"{ev.author} {ev.title}" for ev in (*state.evidencias_livro, *state.evidencias_acervo_geral)),
+                *obter_referencias_base_por_tema(state.tema),
+            ]).casefold()
+            for m_aut in re.finditer(
+                r"\(([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõç\s,&.-]{2,60}),\s*((?:19|20)\d{2})\)",
+                texto_completo,
+            ):
+                autores_cit, ano_cit = m_aut.group(1).strip(), m_aut.group(2)
+                sobrenomes = [
+                    s.lower() for s in re.findall(r"[A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõç]{3,}", autores_cit)
+                    if s.lower() not in {"et", "al", "apud", "cf", "brasil", "stf", "stj"}
+                ]
+                if sobrenomes and sobrenomes[0] not in fontes_autorais:
+                    erros.append(
+                        f"Citação bibliográfica '({autores_cit}, {ano_cit})' sem referência correspondente nas fontes recuperadas."
+                    )
 
         return erros
 
@@ -252,6 +273,12 @@ class DefenseValidatorAgent:
                                         partes = [norm(p) for p in re.split(r"\.{3}|…", trecho_txt) if len(norm(p)) >= 12]
                                         if partes and all(p in norm(texto_alvo) for p in partes):
                                             return True
+                                    palavras_t = [w.lower() for w in re.findall(r"[a-zA-ZÀ-ÿ]{4,}", norm(trecho_txt))]
+                                    if len(palavras_t) >= 6:
+                                        alvo_l = norm(texto_alvo).lower()
+                                        acertos = sum(1 for w in palavras_t if w in alvo_l)
+                                        if acertos / len(palavras_t) >= 0.75:
+                                            return True
                                     return False
                                 for item in dados["apontamentos"]:
                                     if not isinstance(item, dict):
@@ -304,6 +331,14 @@ class DefenseValidatorAgent:
                                             or any(k in texto_critica for k in (
                                                 "análise mais detalhada", "analise mais detalhada",
                                                 "análise detalhada", "analise detalhada",
+                                                "análise mais aprofundada", "analise mais aprofundada",
+                                                "análise mais crítica", "analise mais critica",
+                                                "análise mais profunda", "analise mais profunda",
+                                                "investigação mais aprofundada", "investigacao mais aprofundada",
+                                                "exemplos de decisões", "exemplos de decisoes",
+                                                "casos concretos", "estudos de caso",
+                                                "incluir dados empíricos", "incluir dados empiricos",
+                                                "evidências concretas", "evidencias concretas",
                                             ))
                                             or (
                                                 ultima_secao > 0

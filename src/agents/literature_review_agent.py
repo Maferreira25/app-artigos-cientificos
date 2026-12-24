@@ -15,6 +15,7 @@ from src.config import model_for
 from src.evidence import recovered_cases
 from src.web_researcher import AcademicWebResearcher
 from src.books_catalog import BooksCatalogService
+from src.planalto_client import PlanaltoLegislationClient
 
 class LiteratureReviewAgent:
     """Agente de Revisão da Literatura: executa RSL (protocolo PRISMA), pesquisa profunda na web acadêmica (OpenAlex/Crossref/SciELO) e integra precedentes do MCP."""
@@ -28,6 +29,7 @@ class LiteratureReviewAgent:
         books_catalog: Optional[BooksCatalogService] = None,
         academic_client: Optional[AcademicDiscoveryMcpClient] = None,
         international_client: Optional[InternationalLegalMcpClient] = None,
+        planalto_client: Optional[PlanaltoLegislationClient] = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
         self.rag_store = rag_store or RagStore()
@@ -36,6 +38,7 @@ class LiteratureReviewAgent:
         self.books_catalog = books_catalog or BooksCatalogService()
         self.academic_client = academic_client or AcademicDiscoveryMcpClient()
         self.international_client = international_client or InternationalLegalMcpClient()
+        self.planalto_client = planalto_client or PlanaltoLegislationClient()
 
     @staticmethod
     def _termos_consulta(tema: str, problema: str) -> List[str]:
@@ -50,17 +53,20 @@ class LiteratureReviewAgent:
         tema: str,
         problema: str,
     ) -> List[ArtigoCientificoPesquisadoSchema]:
-        """Mantém apenas fontes web verificáveis (DOI/URL canônica) e pertinentes ao problema."""
+        """Mantém apenas fontes web verificáveis (DOI/URL canônica) e ordena por aderência temática e atualidade."""
         termos = cls._termos_consulta(tema, problema)
-        pertinentes: List[ArtigoCientificoPesquisadoSchema] = []
+        ranqueados: List[tuple[int, int, ArtigoCientificoPesquisadoSchema]] = []
         for a in artigos:
             tem_identidade = bool((a.doi_ou_url or "").strip().startswith(("http://", "https://", "10.")))
             if not (a.verificada or tem_identidade):
                 continue
             texto = f"{a.titulo} {a.resumo_doutrinario or ''} {a.trecho_evidencia or ''}".lower()
-            if not termos or any(t in texto for t in termos):
-                pertinentes.append(a)
-        return pertinentes
+            hits = sum(1 for t in termos if t in texto) if termos else 1
+            if not termos or hits >= 1:
+                ano_num = int(m.group(0)) if (m := re.search(r"\d{4}", a.ano or "")) else 0
+                ranqueados.append((hits, ano_num, a))
+        ranqueados.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in ranqueados]
 
     async def conduzir_revisao_bibliografica(
         self,
@@ -106,6 +112,25 @@ class LiteratureReviewAgent:
             )
         except Exception:
             pass
+
+        # Busca legislativa automática no Portal da Legislação do Planalto (evita cegueira legislativa)
+        try:
+            normas_recentes = await self.planalto_client.buscar_normas_recentes(
+                tema=tema,
+                normas_citadas=[state.titulo, state.problema_pesquisa, state.marco_teorico],
+            )
+            state.normas_planalto = normas_recentes
+            if normas_recentes:
+                linhas_planalto = ["# Legislação Atualizada (Portal do Planalto)\n"]
+                for n in normas_recentes:
+                    linhas_planalto.append(f"- **Lei nº {n.numero}** ({n.ano}): {n.ementa} [{n.url}]")
+                self.rag_store.salvar_documento(
+                    "planalto-legislacao-recente",
+                    {"id": "planalto-legislacao-recente", "tipo": "legislacao", "total": len(normas_recentes)},
+                    "\n".join(linhas_planalto),
+                )
+        except Exception:
+            state.normas_planalto = []
 
         # 2. Busca temática geral no acervo de livros (sem restringir ao livro indicado)
         state.evidencias_acervo_geral = []
