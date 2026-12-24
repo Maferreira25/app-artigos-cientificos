@@ -136,12 +136,17 @@ class SectionalWriterAgent:
             f"{prec.tribunal} {prec.processo}: {prec.ementa[:700]}"
             for prec in state.precedentes_mcp if prec.origem == "mcp" and prec.ementa
         )
+        normas_ordenadas = sorted(
+            state.normas_planalto,
+            key=lambda n: (int(n.ano) if (n.ano or "").isdigit() else 0),
+            reverse=True,
+        )
         normas_planalto_str = "\n".join(
             f"- Lei nº {n.numero} ({n.ano}): {n.ementa[:400]} [Fonte: {n.url or n.fonte}]"
-            for n in state.normas_planalto
+            for n in normas_ordenadas
         )
         bloco_planalto_prompt = (
-            f"\n\nLegislação Atualizada Recuperada do Planalto (obrigatório analisar as alterações recentes pertinentes):\n"
+            f"\n\nLegislação Atualizada Recuperada do Planalto (OBRIGATÓRIO analisar expressamente pelo menos 3 das normas mais recentes acima — especialmente 2025–2026 — indicando número, ano e inovação concreta):\n"
             f"{normas_planalto_str}"
             if normas_planalto_str
             else ""
@@ -199,7 +204,7 @@ class SectionalWriterAgent:
             f"Contexto jurisprudencial: {ementa_oficial[:1500]}\n"
             f"Passagens de precedentes identificados para citação direta:\n{precedentes_identificados}\n\n"
             f"DIRETRIZES OBRIGATÓRIAS (ESTRITO RIGOR CIENTÍFICO):\n"
-            f"- Em 6 a 8 parágrafos substanciais, formule a tese, explicite premissas normativas, confronte a objeção mais forte, responda-a e delimite o alcance da conclusão.\n"
+            f"- Em 6 a 8 parágrafos substanciais, formule a tese, explicite premissas normativas, analise obrigatoriamente as leis mais recentes listadas em Legislação Atualizada do Planalto (especialmente 2025–2026), confronte a objeção mais forte, responda-a e delimite o alcance da conclusão.\n"
             f"- Produza síntese original relacionando os argumentos do livro (quando pertinente), os achados da web e os julgados pertinentes.\n"
             f"- Atribua posições a autores e anos efetivamente fornecidos acima (PROIBIDO citar '(Autor, Ano)' que não conste das fontes fornecidas). Diferencie a tese da fonte, sua interpretação e a conclusão do artigo. Registre lacunas de evidência.\n"
             f"- Use citação longa em bloco Markdown (linha >) APENAS se houver passagem literal fornecida em Livro ou Passagens de precedentes acima (com mais de 30 palavras); caso contrário, PROIBIDO usar linha > (sempre parafraseie em prosa contínua).\n"

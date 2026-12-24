@@ -66,7 +66,14 @@ class LiteratureReviewAgent:
                 ano_num = int(m.group(0)) if (m := re.search(r"\d{4}", a.ano or "")) else 0
                 ranqueados.append((hits, ano_num, a))
         ranqueados.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        return [item[2] for item in ranqueados]
+        filtrados = [item[2] for item in ranqueados]
+        recentes = [
+            a for a in filtrados
+            if (m := re.search(r"\d{4}", a.ano or "")) and int(m.group(0)) >= 2021
+        ]
+        if len(recentes) >= 2:
+            return recentes
+        return filtrados
 
     async def conduzir_revisao_bibliografica(
         self,
@@ -229,7 +236,11 @@ class LiteratureReviewAgent:
         # 4. Adicionar precedentes ao estado e ao repositório local RAG em Markdown com YAML
         precedentes_iniciais = recovered_cases(teses_raw)
         try:
+            termos_jur = cls_termos = self._termos_consulta(tema, state.problema_pesquisa)
             for prec_rag in self.rag_store.buscar_jurisprudencia_semantica_schemas(tema, limit=5):
+                texto_prec = f"{prec_rag.ementa} {prec_rag.trecho_fundamentacao}".lower()
+                if termos_jur and not any(t in texto_prec for t in termos_jur):
+                    continue
                 if prec_rag not in precedentes_iniciais:
                     precedentes_iniciais.append(prec_rag)
         except Exception:

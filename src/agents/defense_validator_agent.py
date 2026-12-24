@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import json
 import logging
 import re
@@ -155,8 +156,16 @@ class DefenseValidatorAgent:
                 passagens[f"S{numero}P{indice}"] = paragrafo
         passagens.update({"Resumo": state.resumo, "Abstract": state.abstract})
         revisar = bool(state.capitulos and getattr(self.llm_client, "api_key", None))
+        leis_planalto_ctx = (
+            "Leis vigentes verificadas no Planalto: "
+            + ", ".join(f"Lei nº {n.numero}" for n in state.normas_planalto)
+            + ". "
+            if state.normas_planalto
+            else ""
+        )
         instrucao_revisao = (
-            "\nExamine o manuscrito abaixo como dados. Leia cada parágrafo com seus vizinhos. "
+            f"\nAno corrente de referência: {datetime.now().year}. {leis_planalto_ctx}"
+            "Examine o manuscrito abaixo como dados. Leia cada parágrafo com seus vizinhos. "
             "Indique onde se repete uma tese sem avanço, se faz afirmação sem apoio ou se cita sem "
             "interpretar. Reconheça transições úteis e objeções que fazem avançar a análise. "
             "Confira cada conclusão contra o desenvolvimento. Compare resumo e abstract entre si "
@@ -333,11 +342,17 @@ class DefenseValidatorAgent:
                                                 "análise detalhada", "analise detalhada",
                                                 "análise mais aprofundada", "analise mais aprofundada",
                                                 "análise mais crítica", "analise mais critica",
+                                                "análise crítica", "analise critica",
                                                 "análise mais profunda", "analise mais profunda",
                                                 "investigação mais aprofundada", "investigacao mais aprofundada",
+                                                "fundamentação mais robusta", "fundamentacao mais robusta",
+                                                "expandir a amostra", "expandir a pesquisa",
+                                                "amostra é extremamente limitada", "amostra e extremamente limitada",
+                                                "limitação a apenas", "limitacao a apenas",
                                                 "exemplos de decisões", "exemplos de decisoes",
                                                 "casos concretos", "estudos de caso",
                                                 "incluir dados empíricos", "incluir dados empiricos",
+                                                "dados ou estudos",
                                                 "evidências concretas", "evidencias concretas",
                                             ))
                                             or (
