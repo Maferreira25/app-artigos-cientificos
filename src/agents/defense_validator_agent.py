@@ -1,6 +1,9 @@
 import asyncio
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 from src.evidence import CASE, case_key
 from typing import Optional, List, Dict, Any, Tuple
 from src.schemas import DocumentoAcademicoState
@@ -138,8 +141,9 @@ class DefenseValidatorAgent:
             "Confira cada conclusão contra o desenvolvimento. Compare resumo e abstract entre si "
             "e com a conclusão quanto a achados, ressalvas, população e grau de certeza. "
             "Retorne JSON com parecer (texto) e apontamentos (lista). Para cada apontamento "
-            "informe local (chave exata), trecho (literal), problema, correcao específica e "
-            "severidade (\"material\" ou \"editorial\"). Use \"material\" apenas para erro "
+            "use exatamente as chaves \"local\" (chave exata), \"trecho\" (literal), "
+            "\"problema\", \"correcao\" (correção específica) e "
+            "\"severidade\" (\"material\" ou \"editorial\"). Use \"material\" apenas para erro "
             "factual, afirmação sem apoio, repetição sem avanço, extrapolação da evidência, "
             "citação sem interpretação ou divergência bilíngue de achados, população, ressalvas "
             "ou grau de certeza. Use \"editorial\" para sugestões de aprofundamento, estilo ou "
@@ -218,23 +222,57 @@ class DefenseValidatorAgent:
                                     fallback_model="openai/gpt-4o-mini"
                                 )
                                 dados = _extrair_json(resposta_lote)
-                                parecer_lote = dados["parecer"]
-                                if not isinstance(dados["apontamentos"], list) or not isinstance(parecer_lote, str) or not parecer_lote.strip():
-                                    raise ValueError("Parecer inválido")
+                                if not isinstance(dados.get("apontamentos"), list):
+                                    raise ValueError("Lista de apontamentos inválida")
+                                parecer_lote = next(
+                                    (
+                                        str(dados.get(k)).strip()
+                                        for k in ("parecer", "parecer_banca", "avaliacao", "resumo")
+                                        if isinstance(dados.get(k), str) and str(dados.get(k)).strip()
+                                    ),
+                                    "",
+                                )
+                                if not parecer_lote:
+                                    parecer_lote = (
+                                        "Revisão do lote concluída sem apontamentos bloqueantes."
+                                        if not dados["apontamentos"]
+                                        else f"Revisão do lote concluída com {len(dados['apontamentos'])} apontamento(s)."
+                                    )
                                 erros_lote: List[str] = []
                                 sugestoes_lote: List[str] = []
+                                norm = lambda s: re.sub(r"[*_`“”\"'…]+", "", re.sub(r"\s+", " ", s)).strip()
                                 for item in dados["apontamentos"]:
                                     if not isinstance(item, dict):
                                         continue
-                                    local, trecho, problema, correcao = (
-                                        str(item.get(chave) or "").strip() for chave in ("local", "trecho", "problema", "correcao")
+                                    local = str(item.get("local") or "").strip()
+                                    trecho = str(item.get("trecho") or "").strip()
+                                    problema = str(item.get("problema") or "").strip()
+                                    correcao = next(
+                                        (
+                                            str(item.get(k)).strip()
+                                            for k in (
+                                                "correcao",
+                                                "correcao_especifica",
+                                                "correcao específica",
+                                                "correção",
+                                                "correção específica",
+                                            )
+                                            if item.get(k) and str(item.get(k)).strip()
+                                        ),
+                                        "",
                                     )
-                                    alvo = passagens.get(local, "")
-                                    norm = lambda s: re.sub(r"[*_`“”\"'…]+", "", re.sub(r"\s+", " ", s)).strip()
-                                    if not all((trecho, problema, correcao)) or (
-                                        trecho not in alvo and norm(trecho) not in norm(alvo)
-                                    ):
+                                    if not all((trecho, problema, correcao)):
                                         raise ValueError("Apontamento sem passagem correspondente")
+                                    alvo = passagens.get(local, "")
+                                    if trecho not in alvo and norm(trecho) not in norm(alvo):
+                                        chave_match = next(
+                                            (k for k, v in lote.items() if trecho in v or norm(trecho) in norm(v)),
+                                            None,
+                                        )
+                                        if chave_match:
+                                            local = chave_match
+                                        else:
+                                            raise ValueError("Apontamento sem passagem correspondente")
                                     severidade = str(item.get("severidade") or "material").strip().lower()
                                     texto_critica = f"{problema} {correcao}".lower()
                                     if (
@@ -252,7 +290,8 @@ class DefenseValidatorAgent:
                                     else:
                                         erros_lote.append(registro)
                                 return idx_lote, parecer_lote.strip(), erros_lote, sugestoes_lote
-                            except Exception:
+                            except Exception as exc:
+                                logger.warning("Lote %s da banca falhou na tentativa %s: %s", idx_lote, _tentativa + 1, exc)
                                 continue
                     return idx_lote, None, [], []
 
@@ -284,7 +323,8 @@ class DefenseValidatorAgent:
                     parecer_banca_texto += "\n\nSugestões editoriais (não bloqueantes):\n" + "\n".join(
                         f"- {s}" for s in sugestoes_editoriais
                     )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Falha na avaliação da banca sintética: %s", exc)
             if revisar:
                 erros_citacao.append("Revisão argumentativa e bilíngue pendente. Reexecutar a banca.")
             parecer_banca_texto = (
