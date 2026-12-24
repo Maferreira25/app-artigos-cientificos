@@ -1,4 +1,6 @@
 # Ambiente Virtual e Cache
+.venv/
+*.egg-info/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -16,4 +18,5 @@ output/
 .pytest-tmp/
 tmp*/
 corpus/trabalhos/
+Marysia/
 
