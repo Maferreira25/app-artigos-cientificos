@@ -273,6 +273,20 @@ async def test_llm_client_hybrid_routing_by_model_name(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_claude_garante_minimo_64000_tokens():
+    capturado = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        capturado.update(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]})
+
+    client = LlmClient(api_key="fixture", provider="openrouter", transport=httpx.MockTransport(handler))
+    assert await client.generate(model="anthropic/claude-opus-5.5", prompt="oi", max_tokens=3600) == "ok"
+    assert capturado["max_tokens"] == 64000
+    assert "temperature" not in capturado
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("provider", ["openrouter", "gemini"])
 async def test_descarta_resposta_truncada_e_usa_texto_final(provider):
     chamadas = []

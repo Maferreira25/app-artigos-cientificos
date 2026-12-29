@@ -219,6 +219,8 @@ class LlmClient:
         }
         if max_tokens is not None and max_tokens > 0:
             payload["max_tokens"] = max_tokens
+        if model.startswith("anthropic/claude-"):
+            payload["max_tokens"] = max(payload.get("max_tokens") or 0, 64000)
         if response_format is not None:
             payload["response_format"] = response_format
         headers = dict(self.headers)
