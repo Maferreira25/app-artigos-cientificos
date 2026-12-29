@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -24,10 +24,10 @@ def resolver_caminho_seguro_output(filename: str) -> Path:
     return target
 
 
-def listar_historico_output() -> List[Dict[str, Any]]:
+def listar_historico_output() -> list[dict[str, Any]]:
     """Lista o histórico de todos os papers e dossiês gerados na pasta output/."""
     config.ensure_directories()
-    items: List[Dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
 
     md_files = sorted(
         config.output_dir.glob("*.md"),

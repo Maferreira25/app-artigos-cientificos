@@ -1,7 +1,9 @@
-import json
+from typing import Any
+
 import httpx
-from typing import Optional, Dict, Any, List
+
 from src.config import config
+
 
 class LeisMcpClient:
     """
@@ -10,7 +12,7 @@ class LeisMcpClient:
     """
 
     # Base de conhecimento local de fallback para os principais marcos normativos
-    DISPOSITIVOS_FALLBACK: Dict[str, Dict[str, str]] = {
+    DISPOSITIVOS_FALLBACK: dict[str, dict[str, str]] = {
         "11340": {
             "19": (
                 "Art. 19. As medidas protetivas de urgência serão concedidas em juízo comum, cível ou criminal, "
@@ -51,10 +53,10 @@ class LeisMcpClient:
 
     def __init__(
         self,
-        mcp_url: Optional[str] = None,
-        bearer_token: Optional[str] = None,
+        mcp_url: str | None = None,
+        bearer_token: str | None = None,
         timeout: float = 10.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None
+        transport: httpx.AsyncBaseTransport | None = None
     ):
         self.mcp_url = mcp_url or config.mcp_leis_url
         self.bearer_token = bearer_token or config.mcp_bearer_token
@@ -69,7 +71,7 @@ class LeisMcpClient:
         if self.bearer_token:
             self.headers["Authorization"] = f"Bearer {self.bearer_token}"
 
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Executa chamada remota via protocolo JSON-RPC 2.0 com fallback gracioso."""
         if not self.endpoint or "seu-dominio" in self.endpoint:
             raise RuntimeError("Servidor Leis-MCP não configurado com endpoint válido.")
@@ -86,7 +88,7 @@ class LeisMcpClient:
             resp.raise_for_status()
             data = resp.json()
 
-        if "error" in data and data["error"]:
+        if data.get("error"):
             raise RuntimeError(f"Erro Leis-MCP: {data['error'].get('message')}")
 
         result = data.get("result", {})
@@ -116,7 +118,7 @@ class LeisMcpClient:
             f"e compilação do LexML Brasil."
         )
 
-    async def verificar_vigencia_norma(self, norma: str) -> Dict[str, Any]:
+    async def verificar_vigencia_norma(self, norma: str) -> dict[str, Any]:
         """Informa status de vigência, se houve revogação ou alteração legislativa recente."""
         if self.endpoint:
             try:

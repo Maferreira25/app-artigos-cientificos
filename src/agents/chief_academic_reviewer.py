@@ -1,14 +1,23 @@
-from typing import List, Dict, Any, Optional
+import re
+
+from src.sanitizer import calcular_proporcao_bullets, verificar_vazamentos
 from src.schemas import (
-    GateAvaliadoEnum,
-    StatusDecisaoEnum,
-    ScoresPorCriterioSchema,
     DiretrizRefatoracaoSchema,
-    ParecerRevisaoGeralSchema,
     DocumentoAcademicoState,
-    TipoDocumentoEnum
+    GateAvaliadoEnum,
+    ParecerRevisaoGeralSchema,
+    ScoresPorCriterioSchema,
+    StatusDecisaoEnum,
 )
-from src.sanitizer import verificar_vazamentos, calcular_proporcao_bullets
+from src.scientific_integrity import (
+    erros_autor_ano,
+    erros_dados,
+    erros_estrutura,
+    erros_metodo,
+    indica_contradicao,
+    manuscrito,
+)
+
 
 class ChiefAcademicReviewer:
     """Agente Revisor Geral (Supervisor / Chief Academic Auditor / Gatekeeper).
@@ -18,12 +27,12 @@ class ChiefAcademicReviewer:
     """
 
     def __init__(self, threshold: float = 85.0):
-        self.threshold = threshold
+        self.threshold = max(85.0, threshold)
 
     def _calcular_score_e_status(
         self,
         scores: ScoresPorCriterioSchema,
-        diretrizes: List[DiretrizRefatoracaoSchema],
+        diretrizes: list[DiretrizRefatoracaoSchema],
         diagnostico: str,
         gate: GateAvaliadoEnum,
         agente: str
@@ -33,7 +42,13 @@ class ChiefAcademicReviewer:
             2
         )
 
-        if score_global >= 90.0 and len(diretrizes) == 0:
+        bloqueado = any(d.problema_identificado.startswith(
+            ("MET-01", "DAD-01", "FON-01", "ARG-01", "JUR-01", "EXP-01")
+        ) for d in diretrizes)
+        if bloqueado:
+            status = StatusDecisaoEnum.REJEITADO_EXIGE_REFATORACAO
+            autorizacao = False
+        elif score_global >= max(90.0, self.threshold) and not diretrizes:
             status = StatusDecisaoEnum.APROVADO
             autorizacao = True
         elif score_global >= self.threshold:
@@ -56,7 +71,7 @@ class ChiefAcademicReviewer:
 
     def avaliar_gate_1_epistemico(self, state: DocumentoAcademicoState) -> ParecerRevisaoGeralSchema:
         """Avalia Gate 1: Problema, hipótese e ineditismo frente ao overruling jurisprudencial."""
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
         
         # Validação do problema
         if not state.problema_pesquisa or len(state.problema_pesquisa.strip()) < 30:
@@ -74,11 +89,15 @@ class ChiefAcademicReviewer:
                 instrucao_correcao="Enunciar hipótese falseável/refutável com solução dogmática proposta."
             ))
 
-        # Pontuação contínua proporcional à densidade epistemológica
+        # Indícios de delimitação e condições de refutação. O mérito depende da banca.
         len_prob = len((state.problema_pesquisa or "").strip())
         len_hip = len((state.hipotese or "").strip())
-        bonus_prob = min(10.0, max(0.0, (len_prob - 30) / 25.0))
-        bonus_hip = min(10.0, max(0.0, (len_hip - 30) / 25.0))
+        pergunta = (state.problema_pesquisa or "").casefold()
+        hipotese = (state.hipotese or "").casefold()
+        bonus_prob = 3 * sum(m in pergunta for m in ("?", "entre ", "compatibilizar", "limite"))
+        if re.search(r"\b(?:stf|stj|tj[a-z]{2}|trf[1-6]|(?:19|20)\d{2})\b", pergunta):
+            bonus_prob += 3
+        bonus_hip = 2 * sum(m in hipotese for m in (" se ", " caso ", "critério", "quando ", "sem "))
 
         if diretrizes:
             base = 55.0 + min(22.0, (len_prob + len_hip) / 10.0)
@@ -96,13 +115,13 @@ class ChiefAcademicReviewer:
                 ineditismo=round(min(99.0, 85.0 + bonus_hip * 1.1), 2),
                 fidelidade_metodologica=round(min(99.5, 86.0 + bonus_prob * 0.9), 2),
             )
-            diag = "Gate 1 Aprovado: Problema contemporâneo, hipótese refutável e delimitação do marco teórico chancelados."
+            diag = "Problema e hipótese registrados para confronto com a literatura."
 
         return self._calcular_score_e_status(scores, diretrizes, diag, GateAvaliadoEnum.GATE_1_EPISTEMICO, "epistemic_agent")
 
     def avaliar_gate_2_bibliografico(self, state: DocumentoAcademicoState) -> ParecerRevisaoGeralSchema:
         """Avalia Gate 2: Revisão sistemática (PRISMA), tripé doutrinário e precedentes qualificados."""
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
 
         if not state.marco_teorico or len(state.marco_teorico.strip()) < 100:
             diretrizes.append(DiretrizRefatoracaoSchema(
@@ -129,7 +148,8 @@ class ChiefAcademicReviewer:
             )
             diag = "Gate 2 Reprovado: Ausência de base de precedentes autênticos ou marco teórico incompleto."
         else:
-            bonus_mt = min(7.0, max(0.0, (len((state.marco_teorico or "").strip()) - 100) / 80.0))
+            bonus_mt = min(7.0, sum(1.5 for a in state.referencias_registradas
+                                    if a.verificada and a.trecho_evidencia))
             bonus_prec = min(5.0, len(state.precedentes_mcp) * 1.5 + len(state.artigos_pesquisados_web) * 0.5)
             scores = ScoresPorCriterioSchema(
                 rigor_conceitual=round(min(99.5, 90.0 + bonus_mt * 0.9 + bonus_prec * 0.5), 2),
@@ -137,48 +157,43 @@ class ChiefAcademicReviewer:
                 ineditismo=round(min(99.0, 88.5 + bonus_prec), 2),
                 fidelidade_metodologica=round(min(99.5, 90.5 + bonus_prec * 0.9), 2),
             )
-            diag = "Gate 2 Aprovado: Tripé doutrinário e base de precedentes qualificados validados."
+            diag = "Marco teórico e registros jurisprudenciais disponíveis para análise."
 
         return self._calcular_score_e_status(scores, diretrizes, diag, GateAvaliadoEnum.GATE_2_BIBLIOGRAFICO, "literature_review_agent")
 
     def avaliar_gate_3_metodologico(self, state: DocumentoAcademicoState) -> ParecerRevisaoGeralSchema:
         """Avalia Gate 3: Metodologia e jurimetria empírica via MCP."""
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
 
-        if not state.desenho_metodologico or len(state.desenho_metodologico.strip()) < 80:
+        for erro in erros_metodo(state):
             diretrizes.append(DiretrizRefatoracaoSchema(
-                topico_ou_paragrafo="Metodologia",
-                problema_identificado="Desenho de pesquisa não explicita a amostragem ou critérios de inclusão/exclusão.",
-                instrucao_correcao="Definir recorte temporal, tribunais pesquisados e abordagem analítica."
+                topico_ou_paragrafo="Metodologia", problema_identificado=erro,
+                instrucao_correcao="Conferir consulta, seleção, fontes e unidade de análise antes de declarar resultados."
             ))
-
-        if diretrizes:
-            len_met = len((state.desenho_metodologico or "").strip())
-            base = 58.0 + min(20.0, len_met / 8.0)
-            scores = ScoresPorCriterioSchema(
-                rigor_conceitual=round(min(82.0, base), 2),
-                coerencia_estrutural=round(min(82.0, base), 2),
-                ineditismo=round(min(83.0, base + 2.0), 2),
-                fidelidade_metodologica=round(min(80.0, base - 4.0), 2),
-            )
-            diag = "Gate 3 Reprovado: Critérios metodológicos insuficientes para replicação científica."
-        else:
-            bonus_met = min(10.0, max(0.0, (len((state.desenho_metodologico or "").strip()) - 80) / 60.0))
-            bonus_jur = 4.0 if state.dados_jurimetria else 0.0
-            scores = ScoresPorCriterioSchema(
-                rigor_conceitual=round(min(99.0, 86.0 + bonus_met * 0.8), 2),
-                coerencia_estrutural=round(min(99.5, 87.0 + bonus_met * 0.8), 2),
-                ineditismo=round(min(98.5, 85.0 + bonus_jur + bonus_met * 0.5), 2),
-                fidelidade_metodologica=round(min(99.5, 88.0 + bonus_jur + bonus_met * 0.6), 2),
-            )
-            diag = "Gate 3 Aprovado: Desenho metodológico rigoroso e dados jurimétricos harmonizados."
+        documentacao = state.selecao_bibliografica
+        protocolo = (bool(documentacao.get("consulta")), bool(documentacao.get("bases")),
+                     "excluidos_por_verificacao_ou_pertinencia" in documentacao,
+                     bool(state.amostra_judicial or state.dados_jurimetria.get("fontes_documentais")))
+        nota = 55.0 if diretrizes else 86.0 + 3.0 * sum(protocolo)
+        scores = ScoresPorCriterioSchema(rigor_conceitual=nota, coerencia_estrutural=nota,
+                                        ineditismo=nota, fidelidade_metodologica=nota)
+        diag = (" ".join(d.problema_identificado for d in diretrizes)
+                or f"Método {state.metodo_executado} compatível com os registros disponíveis.")
 
         return self._calcular_score_e_status(scores, diretrizes, diag, GateAvaliadoEnum.GATE_3_METODOLOGICO, "methodology_agent")
 
     def avaliar_gate_4_redacao_seccional(self, state: DocumentoAcademicoState) -> ParecerRevisaoGeralSchema:
         """Avalia Gate 4: Redação modular, transições dialéticas e sustentação dogmática."""
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
 
+        erros = erros_estrutura(state) + erros_dados(state)
+        if state.erro_contribuicao:
+            erros.append(state.erro_contribuicao)
+        for erro in erros:
+            diretrizes.append(DiretrizRefatoracaoSchema(
+                topico_ou_paragrafo="Desenvolvimento", problema_identificado=erro,
+                instrucao_correcao="Diferenciar o argumento de cada seção e limitar os resultados aos dados conferidos."
+            ))
         if len(state.capitulos) == 0:
             diretrizes.append(DiretrizRefatoracaoSchema(
                 topico_ou_paragrafo="Capítulos Analíticos",
@@ -233,23 +248,29 @@ class ChiefAcademicReviewer:
             )
             diag = "Gate 4 Reprovado: Seções com desenvolvimento analítico aquém do esperado ou falhas estruturais/vazamentos detectados."
         else:
-            total_chars = sum(len(v.strip()) for v in state.capitulos.values())
-            bonus_ext = min(10.0, max(0.0, (total_chars - 600) / 400.0))
+            texto = texto_completo.casefold()
+            confronto = any(p in texto for p in ("objeção", "contra-argumento", "objeción"))
+            aplicacao = any(p in texto for p in ("hipotétic", "contraexemplo", "contraejemplo"))
+            limites = any(p in texto for p in ("limitaç", "limite", "limitaci"))
+            precedente = any(p.processo and p.processo.casefold() in texto for p in state.precedentes_mcp)
             scores = ScoresPorCriterioSchema(
-                rigor_conceitual=round(min(99.5, 87.0 + bonus_ext * 0.9), 2),
-                coerencia_estrutural=round(min(99.5, 88.0 + bonus_ext * 0.8), 2),
-                ineditismo=round(min(99.0, 85.0 + bonus_ext * 0.7), 2),
-                fidelidade_metodologica=round(min(99.5, 87.0 + bonus_ext * 0.8), 2),
+                rigor_conceitual=86 + 6 * confronto + 5 * precedente,
+                coerencia_estrutural=86 + 5 * aplicacao + 5 * limites,
+                ineditismo=85 + 5 * (confronto and aplicacao),
+                fidelidade_metodologica=86 + 6 * limites + 5 * precedente,
             )
-            diag = "Gate 4 Aprovado: Redação modular densa, articulada e amparada em fontes autênticas."
+            diag = "Estrutura e indicadores examinados. A contribuição será avaliada pela banca."
 
         return self._calcular_score_e_status(scores, diretrizes, diag, GateAvaliadoEnum.GATE_4_REDACAO_SECCIONAL, "sectional_writer_agent")
 
-    def avaliar_gate_5_citacoes_banca(self, state: DocumentoAcademicoState, audit_erros: List[str] = None) -> ParecerRevisaoGeralSchema:
+    def avaliar_gate_5_citacoes_banca(self, state: DocumentoAcademicoState, audit_erros: list[str] | None = None) -> ParecerRevisaoGeralSchema:
         """Avalia Gate 5: Auditoria anti-alucinação de citações e crivo da banca sintética."""
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
+        audit_erros = list(dict.fromkeys([*(audit_erros or []), *erros_estrutura(state), *erros_dados(state)]))
         if audit_erros:
             for erro in audit_erros:
+                if erro.startswith(("Citação ", "Identificador de evidência", "Atribuição de página")):
+                    erro = f"FON-01 {erro}"
                 diretrizes.append(DiretrizRefatoracaoSchema(
                     topico_ou_paragrafo="Auditoria de Citações / Banca",
                     problema_identificado=erro,
@@ -261,7 +282,7 @@ class ChiefAcademicReviewer:
             soma_pesos = 0.0
             for erro in audit_erros:
                 txt = erro.lower()
-                if any(k in txt for k in ("alucina", "inventad", "inexistent", "não consta", "nao consta", "contradi", "extrapol", "divergência bilíngue", "divergencia bilingue", "falso")):
+                if indica_contradicao(txt) or "[material]" in txt or "revisão argumentativa e bilíngue pendente" in txt or txt.startswith(("fon-01", "met-01", "dad-01", "jur-01", "arg-01")) or any(k in txt for k in ("alucina", "inventad", "inexistent", "não consta", "nao consta", "extrapol", "divergência bilíngue", "divergencia bilingue", "falso")):
                     graves += 1
                     soma_pesos += 5.0
                 elif any(k in txt for k in ("sem apoio", "sem interpretação", "sem interpretacao", "genérica", "generica", "vaga", "pendente")):
@@ -273,6 +294,8 @@ class ChiefAcademicReviewer:
             fator_escala = max(1.0, len(state.capitulos) / 4.0)
             penalidade = min(45.0, (soma_pesos / fator_escala) * 4.5)
             base = max(45.0, 90.0 - penalidade)
+            if graves:
+                base = min(base, 45.0)
             scores = ScoresPorCriterioSchema(
                 rigor_conceitual=round(base, 2),
                 coerencia_estrutural=round(min(92.0, base + 2.0), 2),
@@ -292,7 +315,7 @@ class ChiefAcademicReviewer:
                 ineditismo=round(min(99.0, 88.0 + bonus_prec * 0.9), 2),
                 fidelidade_metodologica=round(min(99.5, 92.0 + bonus_prec), 2),
             )
-            diag = "Gate 5 Aprovado: Citações 100% conferidas e tese aprovada com louvor na banca sintética."
+            diag = "Nenhuma divergência detectada nas verificações executadas."
 
         return self._calcular_score_e_status(scores, diretrizes, diag, GateAvaliadoEnum.GATE_5_CITACOES_BANCA, "defense_validator_agent")
 
@@ -307,7 +330,7 @@ class ChiefAcademicReviewer:
         ]
 
         faltantes = [g for g in gates_anteriores if g not in state.pareceres_gates or not state.pareceres_gates[g].autorizacao_avanco]
-        diretrizes: List[DiretrizRefatoracaoSchema] = []
+        diretrizes: list[DiretrizRefatoracaoSchema] = []
 
         if faltantes:
             for f in faltantes:
@@ -317,6 +340,18 @@ class ChiefAcademicReviewer:
                     instrucao_correcao=f"Retornar ao gate {f} e obter parecer favorável do Revisor Geral."
                 ))
         else:
+            if state.metodo_executado != "pendente":
+                erros = erros_metodo(state) + erros_autor_ano(state) + erros_estrutura(state) + erros_dados(state)
+                if any(m in manuscrito(state).casefold() for m in (
+                    "mini currículo aqui", "conclusão empírica pendente", "abstract pending review",
+                    "resumo pendente de revisão", "pesquisador acadêmico (doutorando",
+                )):
+                    erros.append("EXP-01 Marcador editorial pendente no texto.")
+                for erro in erros:
+                    diretrizes.append(DiretrizRefatoracaoSchema(
+                        topico_ou_paragrafo="Conferência final", problema_identificado=erro,
+                        instrucao_correcao="Corrigir a passagem e repetir a auditoria."
+                    ))
             # Se os 5 gates anteriores estão aprovados, valida vazamentos no texto real
             texto_consolidado = " ".join(state.capitulos.values()) + " " + (state.resumo or "") + " " + (state.desenho_metodologico or "")
             if texto_consolidado.strip():
@@ -333,7 +368,7 @@ class ChiefAcademicReviewer:
                     problema_identificado=state.web_pesquisa_pendencia,
                     instrucao_correcao="Não homologar automaticamente sem fonte web verificável e pertinente."
                 ))
-            if state.web_pesquisa_executada and (
+            if (state.web_pesquisa_executada or state.metodo_executado != "pendente") and (
                 len((state.resumo or "").split()) < 100
                 or len((state.abstract or "").split()) < 100
             ):

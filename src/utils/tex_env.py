@@ -1,9 +1,8 @@
 import os
 from pathlib import Path
-from typing import Dict
 
 
-def resolver_ambiente_tex() -> Dict[str, str]:
+def resolver_ambiente_tex() -> dict[str, str]:
     """Garante que os diretórios do Scoop, MiKTeX e Pandoc estejam no PATH do processo atual."""
     env = os.environ.copy()
     home = Path.home()

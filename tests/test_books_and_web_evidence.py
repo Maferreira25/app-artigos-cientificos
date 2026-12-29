@@ -1,6 +1,4 @@
-import asyncio
 import json
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import fitz
@@ -12,13 +10,12 @@ from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
 from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.agents.literature_review_agent import LiteratureReviewAgent
 from src.agents.sectional_writer_agent import SectionalWriterAgent
-from src.books_catalog import BooksCatalogService, MAX_PDF_BYTES
+from src.books_catalog import MAX_PDF_BYTES, BooksCatalogService
 from src.importer import AcademicPaperImporter, PdfExtractionError
 from src.schemas import (
     ArtigoCientificoPesquisadoSchema,
     BookEvidenceSchema,
     DocumentoAcademicoState,
-    PrecedenteJudicialSchema,
 )
 
 

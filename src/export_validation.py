@@ -1,6 +1,5 @@
 import logging
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 from src.schemas import ExportIssueSchema, ExportValidationReportSchema
 
@@ -11,7 +10,7 @@ class PdfExportValidator:
     """Valida artefatos PDF sem alterar o resultado dos Quality Gates."""
 
     def validar(self, pdf_path: Path) -> ExportValidationReportSchema:
-        issues: List[ExportIssueSchema] = []
+        issues: list[ExportIssueSchema] = []
         if not pdf_path.exists() or not pdf_path.is_file():
             return ExportValidationReportSchema(
                 status="REPROVADO",
@@ -85,8 +84,8 @@ class PdfExportValidator:
     @staticmethod
     def _extrair_conteudo(
         pdf_path: Path,
-        issues: List[ExportIssueSchema],
-    ) -> Tuple[int, str, Optional[str]]:
+        issues: list[ExportIssueSchema],
+    ) -> tuple[int, str, str | None]:
         try:
             import fitz  # type: ignore
             with fitz.open(pdf_path) as document:
@@ -115,3 +114,60 @@ class PdfExportValidator:
                 sugestao="Verificar a integridade do PDF.",
             ))
         return 0, "", None
+
+
+def validar_entrega(md: Path, documentos: list[Path | None]) -> None:
+    """Confere o conteúdo entregue, inclusive em retomadas de execução."""
+    import re
+    import unicodedata
+
+    from src.importer import AcademicPaperImporter
+
+    def normalizar(texto: str) -> str:
+        texto = re.sub(r"\[\^\d+\]", "", texto)
+        return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", texto).casefold())
+
+    original = md.read_text(encoding="utf-8")
+    if not original.strip() or re.search(
+        r"mini curr[ií]culo aqui|pesquisador acadêmico \(doutorando|prof\. orientador dr\. \(docente|"
+        r"artigo científico de periódico qualis|abstract pending review|resumo pendente de revisão",
+        original, re.IGNORECASE,
+    ):
+        raise ValueError("EXP-01 Manuscrito vazio ou com marcador editorial.")
+    trechos = []
+    for linha in original.splitlines():
+        if linha.startswith(("[^", "![", "Fonte: elaboração própria")):
+            continue
+        chave = normalizar(linha.split("Disponível em:")[0])
+        if len(chave) >= 10:
+            trechos.append(chave)
+    importer = AcademicPaperImporter()
+    for arquivo in documentos:
+        if not arquivo or not arquivo.is_file():
+            raise ValueError("EXP-01 Arquivo solicitado não foi gerado.")
+        try:
+            if arquivo.suffix.lower() == ".pdf":
+                import pymupdf
+                with pymupdf.open(arquivo) as pdf:
+                    # A numeração, as chamadas sobrescritas e as notas do ReportLab
+                    # são extraídas no meio da frase quando o parágrafo muda de página.
+                    texto = normalizar("".join(
+                        span["text"] for pagina in pdf
+                        for bloco in pagina.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
+                        for linha in bloco.get("lines", []) for span in linha["spans"]
+                        if span["size"] > 8 and not (
+                            span["size"] <= 10 and span["text"].strip().isdigit()
+                        )
+                    ))
+            else:
+                texto = normalizar(importer.carregar_arquivo(arquivo))
+        except Exception as exc:
+            raise ValueError(f"EXP-01 Falha ao reabrir {arquivo.suffix}.") from exc
+        if not texto:
+            raise ValueError(f"EXP-01 Arquivo {arquivo.suffix} sem texto.")
+        for trecho in trechos:
+            # A paginação pode inserir números e notas no meio de um parágrafo.
+            if trecho not in texto and any(trecho[i:i+40] not in texto
+                                          for i in range(0, len(trecho), 40)
+                                          if len(trecho[i:i+40]) >= 10):
+                raise ValueError(f"EXP-01 Passagem ausente ou alterada em {arquivo.suffix}: {trecho[:45]}")

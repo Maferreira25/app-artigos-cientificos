@@ -1,9 +1,11 @@
-from typing import Optional, Dict, Any
-from src.mcp_client import JurisprudenciaMcpClient
-from src.mcp_leis import LeisMcpClient
+from typing import Any
+
 from src.mcp_academic import AcademicDiscoveryMcpClient
+from src.mcp_client import JurisprudenciaMcpClient
 from src.mcp_datajud import DataJudMcpClient
 from src.mcp_international import InternationalLegalMcpClient
+from src.mcp_leis import LeisMcpClient
+
 
 class AcademicMcpHub:
     """
@@ -13,11 +15,11 @@ class AcademicMcpHub:
 
     def __init__(
         self,
-        jurisprudencia: Optional[JurisprudenciaMcpClient] = None,
-        leis: Optional[LeisMcpClient] = None,
-        academic: Optional[AcademicDiscoveryMcpClient] = None,
-        datajud: Optional[DataJudMcpClient] = None,
-        international: Optional[InternationalLegalMcpClient] = None,
+        jurisprudencia: JurisprudenciaMcpClient | None = None,
+        leis: LeisMcpClient | None = None,
+        academic: AcademicDiscoveryMcpClient | None = None,
+        datajud: DataJudMcpClient | None = None,
+        international: InternationalLegalMcpClient | None = None,
     ):
         self.jurisprudencia = jurisprudencia or JurisprudenciaMcpClient()
         self.leis = leis or LeisMcpClient()
@@ -25,7 +27,7 @@ class AcademicMcpHub:
         self.datajud = datajud or DataJudMcpClient()
         self.international = international or InternationalLegalMcpClient()
 
-    def status_conectores(self) -> Dict[str, Dict[str, Any]]:
+    def status_conectores(self) -> dict[str, dict[str, Any]]:
         """Retorna o status e atribuição funcional de cada servidor MCP no pipeline."""
         return {
             "jurisprudencia": {

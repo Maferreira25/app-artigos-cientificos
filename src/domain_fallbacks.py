@@ -1,4 +1,4 @@
-from typing import List
+
 from src.schemas import PrecedenteJudicialSchema
 
 _KW_VIOLENCIA_GENERO = ("violência", "violencia", "mulher", "penha", "gênero", "genero", "protetiva")
@@ -15,9 +15,9 @@ def is_tema_tributario_overruling(tema: str) -> bool:
     return any(w in tema_lower for w in _KW_TRIBUTARIO_OVERRULING)
 
 
-def obter_precedentes_fallback_por_tema(tema: str) -> List[PrecedenteJudicialSchema]:
+def obter_precedentes_fallback_por_tema(tema: str) -> list[PrecedenteJudicialSchema]:
     """Retorna precedentes de fallback estritamente compatíveis com o tema informado."""
-    precedentes: List[PrecedenteJudicialSchema] = []
+    precedentes: list[PrecedenteJudicialSchema] = []
 
     if is_tema_violencia_genero(tema):
         precedentes.extend([
@@ -55,7 +55,7 @@ def obter_precedentes_fallback_por_tema(tema: str) -> List[PrecedenteJudicialSch
     return precedentes
 
 
-def obter_referencias_base_por_tema(tema: str) -> List[str]:
+def obter_referencias_base_por_tema(tema: str) -> list[str]:
     """Retorna referências bibliográficas base contextualizadas ao tema (ABNT NBR 6023)."""
     if is_tema_violencia_genero(tema):
         return [

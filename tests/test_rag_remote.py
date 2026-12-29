@@ -77,6 +77,7 @@ def test_collections_are_independent_and_books_do_not_confirm_cases(monkeypatch)
 
 def test_buscar_jurisprudencia_semantica_cruza_qdrant_e_supabase(monkeypatch):
     import json
+
     from src.config import config
 
     monkeypatch.setattr(config, "qdrant_additional_judicial_collections", "")

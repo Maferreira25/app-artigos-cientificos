@@ -1,13 +1,15 @@
-import pytest
 from pathlib import Path
-from httpx import AsyncClient, ASGITransport
+
+import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+
+from src.agents.sectional_writer_agent import SectionalWriterAgent
+from src.config import config
 from src.exporter import AcademicExporter
 from src.importer import AcademicPaperImporter
 from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum
-from src.agents.sectional_writer_agent import SectionalWriterAgent
-from src.web import app, _resolver_caminho_seguro_output, obter_job
-from src.config import config
-from fastapi import HTTPException
+from src.web import _resolver_caminho_seguro_output, app, obter_job
 
 
 def test_exporter_pdf_latex_e_importer_pdf_docx(tmp_path):
@@ -261,7 +263,8 @@ async def test_tipo_documento_artigo_vs_projeto_tese(tmp_path, monkeypatch):
     )
     state_artigo = await writer.redigir_secoes(state_artigo)
     md_artigo = exporter.gerar_markdown_consolidado(state_artigo).read_text(encoding="utf-8")
-    assert "Artigo Científico de Periódico Qualis A (ABNT NBR 6022)" in md_artigo
+    assert "Artigo Científico (ABNT NBR 6022)" in md_artigo
+    assert "Qualis A" not in md_artigo
     assert "1. Introdução e Problematização Epistemológica" in md_artigo
 
     # 2. Projeto de Tese de Final de Curso (ABNT NBR 15287 / 14724)

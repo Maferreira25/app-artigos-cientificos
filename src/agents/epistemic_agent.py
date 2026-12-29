@@ -1,17 +1,17 @@
 import logging
 import re
-from typing import Optional
+
+from src.config import model_for
+from src.llm import LlmClient
+from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_leis import LeisMcpClient
 from src.schemas import (
     DocumentoAcademicoState,
-    TipoDocumentoEnum,
     OutlineSectionSchema,
     OutlineSubsectionSchema,
     ResearchOutlineSchema,
+    TipoDocumentoEnum,
 )
-from src.mcp_client import JurisprudenciaMcpClient
-from src.mcp_leis import LeisMcpClient
-from src.llm import LlmClient
-from src.config import model_for
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,9 @@ class EpistemicAgent:
 
     def __init__(
         self,
-        mcp_client: Optional[JurisprudenciaMcpClient] = None,
-        llm_client: Optional[LlmClient] = None,
-        leis_client: Optional[LeisMcpClient] = None,
+        mcp_client: JurisprudenciaMcpClient | None = None,
+        llm_client: LlmClient | None = None,
+        leis_client: LeisMcpClient | None = None,
     ):
         self.mcp_client = mcp_client or JurisprudenciaMcpClient()
         self.leis_client = leis_client or LeisMcpClient()
@@ -47,7 +47,7 @@ class EpistemicAgent:
         self,
         state: DocumentoAcademicoState,
         tema: str,
-        recorte_tematico: Optional[str] = None
+        recorte_tematico: str | None = None
     ) -> DocumentoAcademicoState:
         """Formula o problema e a hipótese consultando o MCP e sintetizando via LLM."""
         state.tema = tema
@@ -83,7 +83,7 @@ class EpistemicAgent:
             f"Dados de Overruling / Precedentes obtidos do Servidor MCP:\n{overruling_info}\n\n"
             f"Forneça com máximo rigor acadêmico, usando exatamente os rótulos 'PROBLEMA DE PESQUISA:', 'HIPÓTESE CENTRAL:' e 'MARCO TEÓRICO PRELIMINAR:':\n"
             f"1. PROBLEMA DE PESQUISA: Uma questão epistemológica clara, problematizadora e contemporânea (mínimo 40 palavras).\n"
-            f"2. HIPÓTESE CENTRAL: Uma proposição falseável com resposta dogmática sustentável (mínimo 40 palavras).\n"
+            f"2. HIPÓTESE CENTRAL: Uma proposição falseável com resposta dogmática sustentável, explicitando o contraexemplo que exigiria sua revisão (mínimo 40 palavras).\n"
             f"3. MARCO TEÓRICO PRELIMINAR: O tripé conceitual (doutrina clássica, contemporânea e teoria dos precedentes)."
         )
         system_prompt = f"Você é o Agente Epistemológico especializado na estruturação de {formato_label}. Seja rigoroso, dialético e erudito."

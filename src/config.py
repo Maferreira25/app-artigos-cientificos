@@ -1,13 +1,18 @@
 import os
 import re
 from contextvars import ContextVar
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Carrega variáveis de ambiente do arquivo .env no diretório raiz
 _base_dir = Path(__file__).resolve().parent.parent
 load_dotenv(_base_dir / ".env", override=False)
+
+ASTRA_MODEL = "openai/gpt-6.3-astra"
+ASTRA_CACHE_MODELS = {ASTRA_MODEL, "openai/gpt-6.2-astra"}
+STRUCTURED_DEFENSE_MODELS = {ASTRA_MODEL, "openai/gpt-4o-mini"}
 
 
 def _first_non_empty(*names: str) -> str | None:
@@ -62,6 +67,8 @@ class PipelineConfig:
     fallback_gpt_model: str = os.getenv("FALLBACK_GPT_MODEL", "openai/gpt-5.4")
     fallback_deepseek_model: str = os.getenv("FALLBACK_DEEPSEEK_MODEL", "deepseek/deepseek-v4-pro")
 
+    nexus_juris_env: str | None = _first_non_empty("NEXUS_JURIS_ENV")
+
     # Acervo RAG Remoto (Supabase Storage + Qdrant Cloud)
     supabase_url: str | None = os.getenv("SUPABASE_URL", None)
     supabase_service_role_key: str | None = _first_non_empty("SUPABASE_READ_KEY", "SUPABASE_SERVICE_ROLE_KEY")
@@ -95,7 +102,9 @@ class PipelineConfig:
     model_research_advisor: str = os.getenv("MODEL_RESEARCH_ADVISOR", "anthropic/claude-sonnet-4.6")
     model_literature: str = os.getenv("MODEL_LITERATURE", "deepseek/deepseek-v4-pro")
     model_methodology: str = os.getenv("MODEL_METHODOLOGY", "deepseek/deepseek-v4-pro")
-    model_defense: str = os.getenv("MODEL_DEFENSE", "openai/gpt-5.4")
+    model_defense: str = os.getenv("MODEL_DEFENSE", ASTRA_MODEL)
+    model_counter_review: str = os.getenv("MODEL_COUNTER_REVIEW", "").strip()
+    model_arbiter: str = os.getenv("MODEL_ARBITER", "").strip()
 
     def ensure_directories(self) -> None:
         """Garante a existência de todos os diretórios locais de trabalho."""
@@ -162,4 +171,24 @@ selected_models = ContextVar("selected_models", default=None)
 
 
 def model_for(role: str) -> str:
-    return (selected_models.get() or {}).get(role) or getattr(config, f"model_{role}")
+    atual = selected_models.get() or {}
+    if role in {"counter_review", "arbiter"} and role in atual:
+        return atual[role]  # A escolha vazia desativa a configuração do ambiente.
+    return atual.get(role) or getattr(config, f"model_{role}")
+
+
+def modelos_banca(preferencias: dict[str, str] | None = None) -> tuple[str, str, str] | None:
+    """Resolve os papéis no contexto da execução ou na seleção prestes a ser salva."""
+    papeis = ("defense", "counter_review", "arbiter")
+    if preferencias is None:
+        modelos = tuple(model_for(k) for k in papeis)
+    else:
+        modelos = tuple(preferencias.get(k, getattr(config, f"model_{k}")) for k in papeis)
+    if not any(modelos[1:]):
+        return None
+    if not all(isinstance(m, str) and re.fullmatch(r"[a-z0-9_-]+/[a-z0-9._-]+", m) for m in modelos):
+        raise ValueError("Selecione contraparecerista e árbitro juntos ou desative ambos.")
+    autores = {m.split("/", 1)[0] for m in modelos}
+    if len(autores) != 3 or "openrouter" in autores:
+        raise ValueError("Escolha três modelos de desenvolvedores diferentes para a banca.")
+    return modelos

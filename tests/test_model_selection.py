@@ -8,7 +8,6 @@ from src import model_selection, web, web_jobs
 from src.config import config, model_for
 from src.llm import LlmClient
 
-
 ASTRA = "openai/gpt-6.2-astra"
 NEON = "google/gemini-4-neon"
 
@@ -121,5 +120,56 @@ async def test_model_profiles_applied_per_request_in_generate_and_improve(tmp_pa
             data={"texto_colado": "Texto suficientemente longo para passar na validação mínima do endpoint.", "perfil_modelos": "economico"},
         )
         assert r2.is_success
+        r3 = await api.post("/api/generate", json={"titulo": "Pesquisa X", "tema": "Direito Digital", "perfil_modelos": "equilibrado"})
+        assert r3.is_success
+    assert captured[2] == ("gen", "anthropic/claude-opus-5.5", "openai/gpt-6.3-astra", "deepseek/deepseek-v4-pro")
+    assert "openai/gpt-6.3-astra" in model_selection.QUALITIES
     assert captured[0] == ("gen", "anthropic/claude-fable-5.2", "openai/gpt-5.4", "anthropic/claude-opus-5.5")
     assert captured[1] == ("imp", "deepseek/deepseek-v4-pro", "openai/gpt-5-mini", "deepseek/deepseek-v4-pro")
+
+
+@pytest.mark.asyncio
+async def test_banca_opcional_salva_em_conjunto_e_valida_a_selecao_final(catalog, monkeypatch):
+    claude = "anthropic/claude-opus-5.5"
+    catalog[claude] = {"name": claude, "quality": "Teste"}
+    path = "/api/config/models"
+    monkeypatch.setattr(config, "model_counter_review", "")
+    monkeypatch.setattr(config, "model_arbiter", "")
+    monkeypatch.setattr(config, "model_defense", ASTRA)
+    async with client() as api:
+        dados = (await api.get(path)).json()
+        assert dados["roles"]["counter_review"] == "Contraparecerista"
+        assert dados["current"]["arbiter"] == dados["current"]["counter_review"] == ""
+        response = await api.put(path, json={"models": {"counter_review": claude}})
+        assert response.status_code == 422
+        par = {"counter_review": claude, "arbiter": NEON}
+        assert (await api.put(path, json={"models": par})).is_success
+        assert (await api.put(path, json={"models": par})).is_success
+        for mudanca in [{"defense": NEON, "writer": NEON}, {"arbiter": claude}, {"arbiter": ""}]:
+            assert (await api.put(path, json={"models": mudanca})).status_code == 422
+        ativos = (await api.get(path)).json()["current"]
+        assert ativos["defense"] == ASTRA and ativos["writer"] != NEON
+        assert all(ativos[k] == v for k, v in par.items())
+        monkeypatch.setattr(config, "model_counter_review", claude)
+        monkeypatch.setattr(config, "model_arbiter", NEON)
+        desativar = {"counter_review": "", "arbiter": ""}
+        assert (await api.put(path, json={"models": desativar})).is_success
+        atual = (await api.get(path)).json()["current"]
+        assert all(atual[k] == "" for k in desativar)
+        assert (await api.put(path, json={"models": {"writer": ""}})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_alteracoes_concorrentes_nao_persistem_duas_funcoes_com_mesmo_desenvolvedor(catalog):
+    terceira = "anthropic/claude-haiku-4.5"
+    quarta = "deepseek/deepseek-v4-pro"
+    catalog.update({nome: {"name": nome, "quality": "teste"} for nome in (terceira, quarta)})
+    path = "/api/config/models"
+    async with client() as api:
+        inicial = {"defense": ASTRA, "counter_review": terceira, "arbiter": NEON}
+        assert (await api.put(path, json={"models": inicial})).is_success
+        respostas = await asyncio.gather(*(
+            api.put(path, json={"models": {papel: quarta}}) for papel in ("counter_review", "arbiter")))
+        assert sorted(r.status_code for r in respostas) == [200, 422]
+        atual = (await api.get(path)).json()["current"]
+        assert len({atual[k].split("/")[0] for k in inicial}) == 3

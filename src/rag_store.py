@@ -3,7 +3,7 @@ import re
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import httpx
 import yaml
@@ -15,19 +15,19 @@ class RagStore:
 
     def __init__(
         self,
-        storage_dir: Optional[Path] = None,
-        supabase_url: Optional[str] = None,
-        supabase_key: Optional[str] = None,
-        supabase_bucket: Optional[str] = None,
-        qdrant_url: Optional[str] = None,
-        qdrant_key: Optional[str] = None,
-        qdrant_collection: Optional[str] = None,
-        supabase_transport: Optional[httpx.BaseTransport] = None,
-        qdrant_transport: Optional[httpx.BaseTransport] = None,
+        storage_dir: Path | None = None,
+        supabase_url: str | None = None,
+        supabase_key: str | None = None,
+        supabase_bucket: str | None = None,
+        qdrant_url: str | None = None,
+        qdrant_key: str | None = None,
+        qdrant_collection: str | None = None,
+        supabase_transport: httpx.BaseTransport | None = None,
+        qdrant_transport: httpx.BaseTransport | None = None,
     ):
         from src.config import config
 
-        self.storage_dir: Optional[Path] = Path(storage_dir) if storage_dir is not None else None
+        self.storage_dir: Path | None = Path(storage_dir) if storage_dir is not None else None
         if self.storage_dir is not None:
             self.storage_dir.mkdir(parents=True, exist_ok=True)
 
@@ -52,7 +52,7 @@ class RagStore:
         self._work_dir = self.storage_dir or config.corpus_dir / "trabalhos" / uuid.uuid4().hex
         self._local_fallback_dir: Path = self.storage_dir if self.storage_dir is not None else config.corpus_dir
 
-    def _iter_local_markdown_files(self) -> List[Path]:
+    def _iter_local_markdown_files(self) -> list[Path]:
         """Lista arquivos Markdown locais no diretório de trabalho ou fallback (corpus/)."""
         if not self._local_fallback_dir.exists():
             return []
@@ -137,7 +137,7 @@ class RagStore:
     def salvar_documento(
         self,
         doc_id: str,
-        metadata: Dict[str, Any],
+        metadata: dict[str, Any],
         content_markdown: str,
     ) -> Path | str:
         """Guarda o material desta pesquisa em disco, separado do acervo de consulta."""
@@ -150,7 +150,7 @@ class RagStore:
         substituir_artefato_atomico(path, lambda tmp: tmp.write_text(body, encoding="utf-8"))
         return path
 
-    def carregar_documento(self, file_path_or_id: str | Path) -> Tuple[Dict[str, Any], str]:
+    def carregar_documento(self, file_path_or_id: str | Path) -> tuple[dict[str, Any], str]:
         """Lê arquivo Markdown (remoto no Supabase ou local em teste) e extrai YAML + corpo."""
         if not self._is_remote_mode and self.storage_dir is not None:
             path = Path(file_path_or_id)
@@ -181,7 +181,7 @@ class RagStore:
             return self.extrair_frontmatter_e_conteudo(resp.text)
 
     @staticmethod
-    def extrair_frontmatter_e_conteudo(text: str) -> Tuple[Dict[str, Any], str]:
+    def extrair_frontmatter_e_conteudo(text: str) -> tuple[dict[str, Any], str]:
         """Separa metadados YAML e conteúdo Markdown de uma string."""
         pattern = r"^---\s*\n(.*?)\n---\s*\n(.*)$"
         match = re.match(pattern, text, re.DOTALL)
@@ -196,7 +196,7 @@ class RagStore:
             return metadata, body.strip()
         return {}, text.strip()
 
-    def listar_documentos(self) -> List[Dict[str, Any]]:
+    def listar_documentos(self) -> list[dict[str, Any]]:
         """Lista todos os documentos indexados no acervo (Supabase ou storage_dir de teste)."""
         if not self._is_remote_mode and self.storage_dir is not None:
             documentos = []
@@ -254,7 +254,7 @@ class RagStore:
                 logger.warning("Falha ao carregar %s do Supabase: %s", name, exc)
         return self._listar_documentos_locais() if not documentos else documentos
 
-    def _listar_documentos_locais(self) -> List[Dict[str, Any]]:
+    def _listar_documentos_locais(self) -> list[dict[str, Any]]:
         """Lista documentos Markdown do banco local de fallback."""
         documentos = []
         for file in self._iter_local_markdown_files():
@@ -369,9 +369,9 @@ class RagStore:
         tema: str,
         *,
         limit: int = 5,
-        source_filter: Optional[List[str]] = None,
-        embedding: Optional[List[float]] = None,
-    ) -> List[Dict[str, Any]]:
+        source_filter: list[str] | None = None,
+        embedding: list[float] | None = None,
+    ) -> list[dict[str, Any]]:
         """Busca vetorial no Qdrant (768d) cruzando os IDs com a tabela jurisprudence no Supabase."""
         if self.storage_dir is not None or not (self.qdrant_url and self.qdrant_key and self.supabase_url):
             return []
@@ -383,11 +383,11 @@ class RagStore:
         if not vec:
             return []
 
-        query: Dict[str, Any] = {"vector": vec, "limit": limit, "with_payload": True}
+        query: dict[str, Any] = {"vector": vec, "limit": limit, "with_payload": True}
         if source_filter:
             query["filter"] = {"must": [{"key": "source", "match": {"any": source_filter}}]}
 
-        scores_por_id: Dict[int, float] = {}
+        scores_por_id: dict[int, float] = {}
         try:
             with self._qdrant_client() as qc:
                 for col in self.judicial_collections:
@@ -425,7 +425,7 @@ class RagStore:
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             return []
 
-        resultados: List[Dict[str, Any]] = []
+        resultados: list[dict[str, Any]] = []
         for pid in top_ids:
             row = por_id.get(pid)
             if row:
@@ -437,12 +437,21 @@ class RagStore:
         tema: str,
         *,
         limit: int = 5,
-        source_filter: Optional[List[str]] = None,
-    ) -> List[Any]:
-        """Converte resultados da busca semântica Qdrant+Supabase em PrecedenteJudicialSchema, com fallback automático para o banco local."""
+        source_filter: list[str] | None = None,
+    ) -> list[Any]:
+        """Prioriza o Nexus configurado e preserva as alternativas vetorial e local."""
+        from src.config import config
+        from src.nexus_juris import buscar
         from src.schemas import PrecedenteJudicialSchema
 
-        precedentes: List[PrecedenteJudicialSchema] = []
+        if not isinstance(tema, str) or not tema.strip() or type(limit) is not int or limit < 1:
+            return []
+        if self._is_remote_mode and config.nexus_juris_env:
+            casos = buscar(config.nexus_juris_env, tema, limit, source_filter)
+            if casos:
+                return casos
+
+        precedentes: list[PrecedenteJudicialSchema] = []
         for row in self.buscar_jurisprudencia_semantica(tema, limit=limit, source_filter=source_filter):
             numero = str(row.get("process_number") or "").strip()
             if not numero:
@@ -472,8 +481,8 @@ class RagStore:
         tema: str,
         *,
         limit: int = 5,
-        source_filter: Optional[List[str]] = None,
-    ) -> List[Any]:
+        source_filter: list[str] | None = None,
+    ) -> list[Any]:
         """Fallback automático para o banco local em Markdown (corpus/) quando Qdrant/Supabase/MCP falharem."""
         from src.evidence import recovered_cases
         from src.schemas import PrecedenteJudicialSchema
@@ -486,7 +495,7 @@ class RagStore:
         termos = [t for t in re.findall(r"[a-zA-ZÀ-ÿ0-9]{4,}", tema.lower()) if t not in {"para", "sobre", "como", "entre"}]
         allowed_courts = {s.upper() for s in source_filter} if source_filter else None
 
-        candidatos: List[Tuple[int, PrecedenteJudicialSchema]] = []
+        candidatos: list[tuple[int, PrecedenteJudicialSchema]] = []
         vistos = set()
 
         for file in arquivos:
@@ -508,6 +517,21 @@ class RagStore:
                 if allowed_courts and tribunal_meta not in allowed_courts:
                     continue
                 chave = (tribunal_meta, processo_meta)
+                if meta.get("origem") == "nexus":
+                    if chave in vistos or not score or not meta.get("nexus_id") or not meta.get("nexus_campo"):
+                        continue
+                    try:
+                        prec = PrecedenteJudicialSchema(
+                            origem="nexus", tribunal=tribunal_meta, processo=processo_meta,
+                            nexus_id=meta["nexus_id"], nexus_campo=meta["nexus_campo"],
+                            relator=meta.get("relator"), data_julgamento=meta.get("data_julgamento"),
+                            ementa=body[:1200],
+                        )
+                    except ValueError:
+                        continue
+                    vistos.add(chave)
+                    candidatos.append((score + 2, prec))
+                    continue
                 if chave not in vistos:
                     vistos.add(chave)
                     candidatos.append((

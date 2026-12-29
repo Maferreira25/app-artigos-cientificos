@@ -1,13 +1,16 @@
-import pytest
-import httpx
 import json
-from src.mcp_client import JurisprudenciaMcpClient
-from src.mcp_leis import LeisMcpClient
+
+import httpx
+import pytest
+
 from src.mcp_academic import AcademicDiscoveryMcpClient
+from src.mcp_client import JurisprudenciaMcpClient
 from src.mcp_datajud import DataJudMcpClient
-from src.mcp_international import InternationalLegalMcpClient
 from src.mcp_hub import AcademicMcpHub
+from src.mcp_international import InternationalLegalMcpClient
+from src.mcp_leis import LeisMcpClient
 from src.rag_store import RagStore
+
 
 @pytest.mark.asyncio
 async def test_mcp_client_success():
@@ -167,7 +170,14 @@ async def test_leis_mcp_client_fallback_and_mock():
 
 @pytest.mark.asyncio
 async def test_academic_mcp_client_crossref_and_openalex():
-    client = AcademicDiscoveryMcpClient(mcp_url=None)
+    def crossref(request):
+        return httpx.Response(200, json={"message": {
+            "DOI": "10.1590/1980-549720230001", "title": ["Pesquisa"], "container-title": ["Revista"],
+            "author": [{"family": "Silva"}], "published": {"date-parts": [[2023]]},
+        }})
+
+    client = AcademicDiscoveryMcpClient(transport=httpx.MockTransport(crossref))
+    client.endpoint = None
     res_doi = await client.validar_doi_crossref("10.1590/1980-549720230001")
     assert res_doi["valido"] is True
     assert "doi" in res_doi

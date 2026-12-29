@@ -222,3 +222,52 @@ Este documento registra cronologicamente todas as novas alterações, melhorias 
 - **Suíte `pytest`:** `157 passed, 5 skipped` (os 5 *skipped* são os testes opt-in de integração real).
 - **Pipeline CLI ponta a ponta (`Lei Maria da Penha`):** todos os 6 Quality Gates aprovados (`G1: 96.75`, `G2: 95.72`, `G3: 95.25`, `G4: 94.75`, `G5: 86.50`, `G6: 94.72`), gerando artigo de **6.268 palavras** com leis reais de 2024–2026 do Planalto (`14.994/2024`, `15.125/2025`, `15.212/2025`, `15.380/2026`, `15.383/2026`, `15.384/2026`, `15.438/2026`) e artigos científicos de 2024–2026.
 
+
+## 25/12/2026 — Integridade científica dos artigos jurídicos (002)
+
+- Geração com método automático, documental ou jurimetria pela opção `--metodo` e pelo campo opcional `metodo` na API. A jurimetria exige amostra estruturada, consulta, recorte, critério, identificadores, exclusões e numerador reproduzível. Sínteses agregadas e trechos de busca não são amostras próprias.
+- Revisão de autoria, ano, legislação, identidade de decisões e resultados quantitativos. Erros materiais bloqueiam a liberação. A redação recebe chamadas bibliográficas e instruções específicas por seção. Histórico de pareceres por execução. Traduções aguardam revisão.
+- Exportação anônima sem credenciais acadêmicas fictícias. Conferência da versão e do conteúdo de DOCX e PDF. Notas finais quando o rodapé de uma página transborda.
+- Duas rodadas documentais sobre monitoração eletrônica foram bloqueadas na banca. O MCP jurídico ao vivo retornou HTTP 402 por cota. O piloto usou dois registros locais e fontes públicas. A segunda rodada não repetiu os erros de autoria da primeira. A referência abreviada à ADI 6138 motivou correção posterior com teste de desambiguação. A banca ainda apontou fragilidades na aplicação dos critérios e no suporte às inferências.
+- A verificação de conteúdo e a pontuação interna não substituem o julgamento científico independente. A meta externa da especificação 002 segue sem comprovação.
+
+## 25/12/2026 — Planejamento e revisão seccional (002, segunda etapa)
+
+- Artigos com seleção bibliográfica, método executado e modelo configurado recebem plano antes da redação. A matriz associa premissa e limite a um recorte do catálogo. O código valida os identificadores e a origem dos recortes. A suficiência do suporte continua sujeita a crítica científica.
+- Revisão das três primeiras seções antes da conclusão e da conclusão antes da montagem. Correções por parágrafo. Objeções pendentes bloqueiam o Gate 4. A banca posterior recebe a matriz. Campos novos vazios preservam a assinatura legada.
+- Piloto 003 bloqueado nas duas tentativas de redação. O cenário de equipamento disponível confundiu instalação com proteção efetiva. A primeira execução recuperou também material do acervo geral. A repetição 003b usa banco de livros isolado e verifica que os serviços remotos desse acervo estão desativados.
+- Suíte local com 212 aprovações e cinco integrações opcionais. Em separado, Supabase, Qdrant, geração e matriz de PDF sintético passaram. A busca MCP retornou HTTP 402 por cota. Foram empregados dois registros locais.
+- A repetição 003b apresentou nove vínculos e quatro objeções. Bloqueada no Gate 4 por resposta inválida e, na nova tentativa, pendências. A inspeção encontrou avisos de contingência na introdução e na conclusão e resumo vazio. Após a rodada, o redator passou a interromper a revisão diante desses avisos. Cobertura em testes controlados. A superioridade científica segue sem demonstração.
+
+## 25/12/2026 — Recuperação da redação e críticas verificáveis
+
+- Os argumentos planejados incluem objeção, resposta e aplicação. O revisor informa seção, parágrafo e trecho. Uma citação incompatível exige nova revisão da seção antes de qualquer substituição. A banca final deixou de aceitar semelhança de vocabulário como prova de citação e exige localização inequívoca no lote.
+- O cliente descarta respostas interrompidas por limite de saída. O ajuste após HTTP 402 preserva uma tentativa do modelo alternativo quando configurado. O redator usa 2.800 tokens por chamada com plano e registra o resultado e a extensão das tentativas. Se faltar uma subseção, tenta redigir o desenvolvimento integral. Resumos incompletos bloqueiam o avanço.
+- Piloto 004 sem recortes do Planalto, com 12 tentativas de redação sem conteúdo útil. Na sondagem com pedido curto, o redator recebeu HTTP 402 sem limite explícito e HTTP 200 com 2.800 tokens. O piloto 004b usou os 11 recortes legislativos de 003b após a busca vazia. Esse reaproveitamento ocorreu somente no experimento.
+- Suíte local com 227 aprovações e cinco integrações opcionais. Supabase, Qdrant e geração curta passaram separadamente. O MCP retornou HTTP 402 por cota. O teste de matriz por PDF sintético passou inicialmente e falhou na repetição com HTTP 402 do provedor de texto.
+- Piloto 004b com 12 respostas de extensão suficiente, mas bloqueado na revisão por erro de validação e erro de execução. A matriz escolheu apenas cinco recortes de literatura. Depois do piloto, a revisão passou a receber o esquema JSON e a registrar o campo inválido. O teste isolado real confirmou localização literal e alteração de um parágrafo sintético. A nova versão ainda exige validação integral.
+
+## 25/12/2026 — Cobertura jurídica e recuperação de falhas (Sprint 4)
+
+- A matriz exige as categorias disponíveis no catálogo de recortes, com prioridade de leitura por termos do tema. A aplicação proposta pelo redator fica separada das evidências enviadas à banca. A banca deve conferir a consequência atribuída a artigo numerado também presente na matriz.
+- Retomada em memória das seções validadas após falha técnica, vinculada à versão científica. Os rascunhos privados não compõem o manuscrito nem o estado serializado.
+- Contingência de legislação por tema e corpus com cópias por sete dias e revalidação dos recortes usados no texto ou na matriz. A simulação recuperou onze recortes e a consulta real ao Planalto reconfirmou os dois conjuntos testados. No exercício sintético a banca final identificou a extrapolação ainda presente após a revisão seccional.
+- Suíte local com 253 testes aprovados e cinco integrações opcionais ignoradas. Consulta MCP com HTTP 402 por cota no início e no fim. Piloto integral 005 pendente. Verificação parcial documentada em output/verificacao-sprint-004/relatorio.md.
+
+## 26/12/2026 — Pilotos 005 e 005b com jurisprudência local
+
+- Seleção documental em corpus/ com 354 arquivos Markdown, 107 ocorrências, 20 grupos e cinco recortes de julgados anteriores à reforma. Fontes e limites em [análise jurisprudencial](../output/piloto-cientifico-005/analise-jurisprudencial.md). As adaptações de pesquisa valem para os pilotos. O fluxo padrão de busca foi preservado.
+- O piloto 005 parou no Gate 2. O 005b usou GPT-4o mini via OpenRouter e cronologia local, chegou ao método documental e parou no Gate 4. As duas solicitações de planejamento retornaram HTTP 402. Não há capítulos nem homologação. Permanecem sem suporte duas atribuições doutrinárias e o relato de exclusões bibliográficas.
+- Matriz manual em output/piloto-cientifico-005b/matriz-manual.json, separada do diagnóstico. Dez vínculos estruturados, cinco excertos judiciais idênticos e três casos negativos rejeitados. A validação estrutural não substitui a leitura integral nem a revisão pela banca.
+- Corrigido o isolamento entre destinos e credenciais na seleção híbrida do cliente de texto. Uma sondagem anterior enviou a chave do Gemini ao OpenRouter. É necessária a revogação e substituição da chave. O piloto 005b foi executado com o Gemini direto desativado. Suíte local com 254 aprovações e cinco testes opcionais ignorados.
+
+## 26/12/2026 — Integração ao Nexus Juris
+
+- O banco indicado é PostgreSQL no Supabase. O primeiro piloto usou apenas o acervo Markdown. A geração e a revisão agora consultam primeiro o índice textual do Nexus quando configurado. A variável NEXUS_JURIS_ENV aponta para o arquivo do projeto de coleta. Conexões de leitura, sem replicar credenciais no aplicativo. Permanecem as alternativas vetorial e local.
+- [Pesquisa integrada](../output/pesquisa-nexus-006/integracao.md) com cinco registros na busca geral e cinco na consulta STJ, nove identidades na união. O parecer distingue teses cadastradas de recortes de ementa. Os resultados exigem conferência do inteiro teor. A pesquisa isolada dispensou geração de texto.
+- Suíte local com 268 aprovações, seis integrações opcionais ignoradas e dois avisos de depreciação. Integração real do Nexus aprovada separadamente. Geração integral e confronto entre manuscritos seguem pendentes.
+
+## Banca independente e arbitragem cega · 27 de dezembro de 2026
+
+- Dois papéis opcionais no OpenRouter separam o contraparecer da arbitragem. A seleção exige três desenvolvedores distintos. O árbitro recebe as evidências em disputa sem acesso aos votos ou justificativas do contraparecerista. Os modelos não foram ativados por padrão.
+- [Piloto 006c](../output/piloto-cientifico-006c/relatorio-banca-independente.md) com parecer original fixo, Claude Haiku 4.5 e Gemini 3.5 Flash. Das seis críticas, duas perderam efeito bloqueante e quatro seguem pendentes. Quinta etapa reprovada com 46 pontos. A suíte final teve 371 aprovações e seis integrações opcionais ignoradas.

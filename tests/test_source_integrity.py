@@ -1,14 +1,15 @@
-import pytest
 import json
+
+import pytest
 
 from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.agents.sectional_writer_agent import SectionalWriterAgent
 from src.evidence import recovered_cases
 from src.export_renderers.markdown_utils import gerar_referencias_tematicas
+from src.exporter import AcademicExporter
+from src.orchestrator import AcademicPipelineOrchestrator
 from src.rag_store import RagStore
 from src.schemas import ArtigoCientificoPesquisadoSchema, DocumentoAcademicoState
-from src.orchestrator import AcademicPipelineOrchestrator
-from src.exporter import AcademicExporter
 
 
 def test_mcp_ai_does_not_treat_a_mentioned_case_as_document_identity():
@@ -36,8 +37,9 @@ def test_bibliography_recognizes_verified_author_year_and_excludes_uncited_sourc
 
 
 def test_verified_author_year_creates_pdf_footnote_and_reference(tmp_path):
-    import pymupdf
     from zipfile import ZipFile
+
+    import pymupdf
 
     source = ArtigoCientificoPesquisadoSchema(
         titulo="Estudo da modulação", autores="Ana Silva", ano="2024",
@@ -349,6 +351,7 @@ async def test_banca_downgrades_future_research_critique_on_bounded_conclusion(t
 
 def test_odt_importer_ignores_body_paragraphs_styled_as_headings(tmp_path):
     import zipfile
+
     from src.importer import AcademicPaperImporter
 
     odt_file = tmp_path / "artigo.odt"
@@ -377,6 +380,7 @@ def test_odt_importer_ignores_body_paragraphs_styled_as_headings(tmp_path):
 
 def test_footnoted_paragraph_accepts_bullet_text():
     from reportlab.lib.styles import getSampleStyleSheet
+
     from src.export_renderers.pdf_renderer import FootnotedParagraph
 
     style = getSampleStyleSheet()["Normal"]
@@ -567,3 +571,111 @@ async def test_banca_rejects_invalid_apontamentos_or_punctuation_only_trecho(pay
 
 
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("local, trecho", [
+    ("S1P1", "A mera existência do recurso comprova a eficácia da proteção institucional."),
+    ("S9P9", "A mera existência do recurso"),
+])
+async def test_banca_rejeita_negacao_removida_ou_local_ambiguo(local, trecho, tmp_path):
+    class Banca:
+        api_key = "fixture"
+
+        async def generate(self, **kwargs):
+            return json.dumps({"parecer": "Revisão", "apontamentos": [{
+                "local": local, "trecho": trecho, "problema": "Suposta extrapolação",
+                "correcao": "Limitar a conclusão",
+            }]})
+
+    state = DocumentoAcademicoState(capitulos={
+        "Introdução": "A mera existência do recurso não comprova a eficácia da proteção institucional.",
+        "Discussão": "A mera existência do recurso exige análise específica.",
+    })
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, _ = await banca.submeter_a_banca_sintetica(state)
+    assert len(erros) == 1
+    assert "Revisão argumentativa e bilíngue pendente" in erros[0]
+    assert "Suposta extrapolação" not in erros[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("nivel", ["material", "editorial"])
+async def test_banca_preserva_classificacao_de_dispositivo_com_matriz(nivel, tmp_path):
+    frase = "Conforme o art. 7º, a medida decorre da insuficiência de recursos."
+
+    class Banca:
+        api_key = "fixture"
+
+        async def generate(self, prompt, **kwargs):
+            return json.dumps({"parecer": "Revisão", "apontamentos": [{
+                "local": "S1P1", "trecho": frase, "problema": "A incidência requer análise mais aprofundada.",
+                "correcao": "Distinguir efeitos da norma.", "severidade": nivel,
+            }], "suporte_legal": {"S1P1": {"fonte": "L1", "trecho": "Art. 7º Regra de teste.",
+                                          "sustentada": True, "justificativa": "Teste de classificação"}}})
+
+    state = DocumentoAcademicoState(capitulos={"Introdução": frase},
+                                    matriz_evidencias=[{"fonte": "L1", "trecho": "Art. 7º Regra de teste."}])
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, relatorio = await banca.submeter_a_banca_sintetica(state)
+    assert bool(erros) == (nivel == "material")
+    assert ("[material]" in str(erros)) if erros else "Sugestões editoriais" in relatorio
+
+
+@pytest.mark.asyncio
+async def test_banca_orienta_nova_tentativa_sem_repetir_respostas_invalidas(tmp_path):
+    dispositivo = "Art. 12-D. A autoridade apreciará o risco."
+    frase = "O art. 12-D dispensa apreciação do risco."
+    prompts = []
+
+    class Banca:
+        api_key = "fixture"
+
+        async def generate(self, prompt, **kwargs):
+            prompts.append(prompt)
+            apoio = {"fonte": "L2", "trecho": "Texto externo inválido" if len(prompts) == 1 else dispositivo,
+                     "sustentada": False, "justificativa": "A apreciação é exigida."}
+            erro = {"local": "S1P1", "trecho": "Outra frase inventada" if len(prompts) == 2 else frase,
+                    "problema": "Contradição com o texto legal.", "correcao": "Explicar a exigência."}
+            return json.dumps({"apontamentos": [erro], "suporte_legal": {"S1P1": apoio}})
+
+    state = DocumentoAcademicoState(capitulos={"Análise": frase},
+                                    matriz_evidencias=[{"fonte": "L2", "trecho": dispositivo}])
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, _ = await banca.submeter_a_banca_sintetica(state)
+    assert len(prompts) == 3
+    assert "Resposta anterior" not in prompts[0]
+    assert "Resposta anterior sem vínculo literal em S1P1" in prompts[1]
+    assert "Resposta anterior sem passagem inequívoca" in prompts[2]
+    assert all("Texto externo inválido" not in p and "Outra frase inventada" not in p for p in prompts)
+    assert len(erros) == 2 and erros[0].startswith("JUR-01 S1P1") and "[material]" in erros[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("modo", ["negado", "omitido", "inventado", "fonte_errada", "confirmado"])
+async def test_banca_valida_suporte_de_artigo_mesmo_sem_apontamento(modo, tmp_path):
+    dispositivo = "Art. 12-D. O exame depende do risco atual."
+
+    class Banca:
+        api_key = "fixture"
+
+        async def generate(self, prompt, **kwargs):
+            assert "suporte_legal" in prompt
+            assert "Solução sugerida pelo redator" not in prompt
+            item = {"fonte": "L9" if modo == "fonte_errada" else "L2",
+                    "trecho": "Art. 12-D. A imposição é automática." if modo == "inventado" else dispositivo,
+                    "sustentada": modo != "negado", "justificativa": "Conferência simulada."}
+            return json.dumps({"parecer": "Teste", "apontamentos": [],
+                               "suporte_legal": {} if modo == "omitido" else {"S1P1": item}})
+
+    state = DocumentoAcademicoState(capitulos={"Análise": "O art. 12-D exige exame do risco atual."},
+                                    matriz_evidencias=[{"fonte": "L2", "trecho": dispositivo,
+                                                        "aplicacao": "Solução sugerida pelo redator"}])
+    banca = DefenseValidatorAgent(object(), RagStore(storage_dir=tmp_path), Banca())
+    erros, _ = await banca.submeter_a_banca_sintetica(state)
+    if modo == "confirmado":
+        assert not erros
+    elif modo == "negado":
+        assert erros[0].startswith("JUR-01 S1P1") and dispositivo in erros[0]
+    else:
+        assert "pendente" in erros[0]

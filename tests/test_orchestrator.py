@@ -1,9 +1,11 @@
-import pytest
 import httpx
+import pytest
+
+from src.exporter import AcademicExporter
+from src.mcp_client import JurisprudenciaMcpClient
 from src.orchestrator import AcademicPipelineOrchestrator
 from src.rag_store import RagStore
-from src.mcp_client import JurisprudenciaMcpClient
-from src.exporter import AcademicExporter
+
 
 @pytest.mark.asyncio
 async def test_orchestrator_end_to_end_flow(tmp_path, monkeypatch):
@@ -45,7 +47,8 @@ async def test_orchestrator_end_to_end_flow(tmp_path, monkeypatch):
     )
 
     async def generated(model, prompt, **kwargs):
-        return ("O estudo examina o alcance das decisões e as limitações da análise documental. " * 9
+        secao = next((n for n in range(1, 5) if f"SEÇÃO {n}" in prompt), 0)
+        return (f"Análise da questão {secao}. " + "O estudo examina o alcance das decisões e as limitações da análise documental. " * 9
                 + "A análise inclui o STJ REsp 1.845.234/SP.")
 
     async def search(*args, **kwargs):

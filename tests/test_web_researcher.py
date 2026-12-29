@@ -1,7 +1,9 @@
 import pytest
-from src.web_researcher import AcademicWebResearcher
-from src.schemas import ArtigoCientificoPesquisadoSchema
+
 from src.agents.literature_review_agent import LiteratureReviewAgent
+from src.schemas import ArtigoCientificoPesquisadoSchema
+from src.web_researcher import AcademicWebResearcher
+
 
 @pytest.mark.asyncio
 async def test_web_researcher_reconstruir_abstract():

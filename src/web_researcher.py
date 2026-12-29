@@ -1,10 +1,12 @@
 import asyncio
-from datetime import datetime
 import logging
 import re
-from typing import List, Dict, Any, Optional
+from datetime import datetime
+from typing import Any
+
 import httpx
 from bs4 import BeautifulSoup
+
 from src.schemas import ArtigoCientificoPesquisadoSchema
 
 logger = logging.getLogger(__name__)
@@ -20,28 +22,28 @@ class AcademicWebResearcher:
         }
 
     @staticmethod
-    def _reconstruir_abstract_openalex(inverted_index: Optional[Dict[str, List[int]]]) -> str:
+    def _reconstruir_abstract_openalex(inverted_index: dict[str, list[int]] | None) -> str:
         """Reconstrói o abstract a partir da estrutura invertida do OpenAlex."""
         if not inverted_index or not isinstance(inverted_index, dict):
             return ""
-        pos_words: List[tuple[int, str]] = []
+        pos_words: list[tuple[int, str]] = []
         for word, positions in inverted_index.items():
             for p in positions:
                 pos_words.append((p, word))
         pos_words.sort(key=lambda x: x[0])
         return " ".join(w for _, w in pos_words)
 
-    async def pesquisar_openalex(self, tema: str, limite: int = 5, ano_minimo: Optional[int] = None) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def pesquisar_openalex(self, tema: str, limite: int = 5, ano_minimo: int | None = None) -> list[ArtigoCientificoPesquisadoSchema]:
         """Pesquisa artigos científicos indexados na base mundial aberta OpenAlex (com DOI, periódicos e resumos)."""
         url = "https://api.openalex.org/works"
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "search": tema,
             "per-page": limite,
             "sort": "relevance_score:desc"
         }
         if ano_minimo:
             params["filter"] = f"from_publication_date:{ano_minimo}-01-01"
-        artigos: List[ArtigoCientificoPesquisadoSchema] = []
+        artigos: list[ArtigoCientificoPesquisadoSchema] = []
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -80,7 +82,7 @@ class AcademicWebResearcher:
                             ano=ano,
                             periodico_ou_repositorio=periodico,
                             doi_ou_url=doi or item.get("id"),
-                            verificada=bool(re.fullmatch(r"https://openalex\.org/W\d+", item.get("id") or "", re.I)),
+                            verificada=bool(re.fullmatch(r"https://openalex\.org/W\d+", item.get("id") or "", re.IGNORECASE)),
                             trecho_evidencia=abstract[:800] if abstract else None,
                             resumo_doutrinario=abstract[:800] if abstract else None,
                             fonte_pesquisa="openalex"
@@ -90,7 +92,7 @@ class AcademicWebResearcher:
 
         return artigos
 
-    async def pesquisar_crossref(self, tema: str, limite: int = 5) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def pesquisar_crossref(self, tema: str, limite: int = 5) -> list[ArtigoCientificoPesquisadoSchema]:
         """Pesquisa artigos científicos e teses via API do Crossref (metadados DOI, SciELO, universidades)."""
         url = "https://api.crossref.org/works"
         params = {
@@ -98,7 +100,7 @@ class AcademicWebResearcher:
             "rows": limite,
             "sort": "relevance"
         }
-        artigos: List[ArtigoCientificoPesquisadoSchema] = []
+        artigos: list[ArtigoCientificoPesquisadoSchema] = []
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -137,7 +139,7 @@ class AcademicWebResearcher:
                             ano=ano,
                             periodico_ou_repositorio=periodico,
                             doi_ou_url=f"https://doi.org/{doi}" if doi else url_doc,
-                            verificada=bool(re.fullmatch(r"10\.\d{4,9}/\S+", doi, re.I)),
+                            verificada=bool(re.fullmatch(r"10\.\d{4,9}/\S+", doi, re.IGNORECASE)),
                             resumo_doutrinario=None,
                             fonte_pesquisa="crossref"
                         ))
@@ -146,9 +148,9 @@ class AcademicWebResearcher:
 
         return artigos
 
-    async def pesquisar_repositorios_juridicos_ddg(self, tema: str, limite: int = 4) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def pesquisar_repositorios_juridicos_ddg(self, tema: str, limite: int = 4) -> list[ArtigoCientificoPesquisadoSchema]:
         """Pesquisa monografias, pareceres e estudos específicos em BDJur/STJ, SciELO e portais especializados."""
-        artigos: List[ArtigoCientificoPesquisadoSchema] = []
+        artigos: list[ArtigoCientificoPesquisadoSchema] = []
         queries = [
             f"site:bdjur.stj.jus.br {tema}",
             f"site:scielo.br {tema} direito"
@@ -190,8 +192,54 @@ class AcademicWebResearcher:
 
         return artigos
 
-    async def pesquisar_tudo(self, tema: str, max_total: int = 12) -> List[ArtigoCientificoPesquisadoSchema]:
-        """Executa buscas simultâneas em múltiplos repositórios com foco em aderência temática e atualidade."""
+    @staticmethod
+    def _traduzir_termos_fallback(tema: str) -> str:
+        mapa = {
+            "violência doméstica": "domestic violence",
+            "violencia domestica": "domestic violence",
+            "maria da penha": "intimate partner violence Brazil",
+            "medidas protetivas": "protective orders",
+            "medida protetiva": "protective orders",
+            "feminicídio": "femicide",
+            "feminicidio": "femicide",
+            "monitoração eletrônica": "electronic monitoring",
+            "monitoracao eletronica": "electronic monitoring",
+            "direito tributário": "tax law",
+            "precedentes vinculantes": "binding precedents",
+            "segurança jurídica": "legal certainty",
+        }
+        tl = (tema or "").lower()
+        encontrados = [en for pt, en in mapa.items() if pt in tl]
+        if encontrados:
+            return " ".join(dict.fromkeys(encontrados))
+        return " ".join(p for p in re.findall(r"[a-zA-Z]{4,}", tema)[:5]) or "constitutional law judicial protection"
+
+    async def gerar_query_ingles(self, tema: str, llm_client: Any | None = None) -> str:
+        if llm_client is not None and getattr(llm_client, "api_key", None):
+            try:
+                res = await llm_client.generate(
+                    model="openai/gpt-4o-mini",
+                    prompt=(
+                        f"Translate the core legal research topic below into 4 to 6 concise English search keywords "
+                        f"for academic databases (no quotes, no punctuation, single line):\n{tema}"
+                    ),
+                    temperature=0.1,
+                    max_tokens=60,
+                )
+                limpo = re.sub(r"[^a-zA-Z0-9\s-]", " ", res or "").strip()
+                if len(limpo.split()) >= 2:
+                    return " ".join(limpo.split()[:6])
+            except Exception:
+                pass
+        return self._traduzir_termos_fallback(tema)
+
+    async def pesquisar_tudo(
+        self,
+        tema: str,
+        max_total: int = 12,
+        llm_client: Any | None = None,
+    ) -> list[ArtigoCientificoPesquisadoSchema]:
+        """Executa buscas simultâneas nacionais e internacionais com cotas equilibradas."""
         stopwords = {
             "sobre", "entre", "como", "para", "pelo", "pela", "pelos", "pelas",
             "analise", "análise", "recentes", "alteracoes", "alterações",
@@ -203,39 +251,57 @@ class AcademicWebResearcher:
             if p.lower() not in stopwords
         ]
         palavras_chave = " ".join(tokens_uteis[:6]) or " ".join(p for p in tema_busca.split() if len(p) > 3)[:6]
+        query_en = await self.gerar_query_ingles(tema_busca, llm_client=llm_client)
         ano_recente = max(2021, datetime.now().year - 4)
 
-        # Disparo assíncrono paralelo (incluindo janela recente no OpenAlex)
-        tarefas = [
+        tarefas_nacionais = [
             self.pesquisar_openalex(palavras_chave, limite=6, ano_minimo=ano_recente),
-            self.pesquisar_openalex(palavras_chave, limite=5),
             self.pesquisar_crossref(palavras_chave, limite=6),
             self.pesquisar_repositorios_juridicos_ddg(palavras_chave, limite=4),
         ]
+        tarefas_internacionais = [
+            self.pesquisar_openalex(query_en, limite=6, ano_minimo=ano_recente),
+            self.pesquisar_crossref(query_en, limite=5),
+        ]
 
-        resultados = await asyncio.gather(*tarefas, return_exceptions=True)
-        todos_artigos: List[ArtigoCientificoPesquisadoSchema] = []
-
-        for r in resultados:
+        res_nac, res_int = await asyncio.gather(
+            asyncio.gather(*tarefas_nacionais, return_exceptions=True),
+            asyncio.gather(*tarefas_internacionais, return_exceptions=True),
+        )
+        nacionais: list[ArtigoCientificoPesquisadoSchema] = []
+        internacionais: list[ArtigoCientificoPesquisadoSchema] = []
+        for r in res_nac:
             if isinstance(r, list):
-                todos_artigos.extend(r)
+                nacionais.extend(r)
+        for r in res_int:
+            if isinstance(r, list):
+                internacionais.extend(r)
 
-        # Deduplicação por título
-        unicos: List[ArtigoCientificoPesquisadoSchema] = []
+        unicos: list[ArtigoCientificoPesquisadoSchema] = []
         titulos_vistos = set()
+        cota_int = max(2, max_total // 2)
+        cota_nac = max_total - cota_int
 
-        for art in todos_artigos:
-            t_norm = re.sub(r"[^\w\s]", "", art.titulo.lower()).strip()
-            if t_norm not in titulos_vistos and len(t_norm) > 10:
-                titulos_vistos.add(t_norm)
-                unicos.append(art)
-                if len(unicos) >= max_total:
-                    break
+        def _adicionar(lista: list[ArtigoCientificoPesquisadoSchema], limite_cota: int) -> None:
+            adicionados = 0
+            for art in lista:
+                t_norm = re.sub(r"[^\w\s]", "", art.titulo.lower()).strip()
+                if t_norm not in titulos_vistos and len(t_norm) > 10:
+                    titulos_vistos.add(t_norm)
+                    unicos.append(art)
+                    adicionados += 1
+                    if adicionados >= limite_cota or len(unicos) >= max_total:
+                        break
+
+        _adicionar(internacionais, cota_int)
+        _adicionar(nacionais, cota_nac)
+        if len(unicos) < max_total:
+            _adicionar(nacionais + internacionais, max_total - len(unicos))
 
         return unicos
 
     @staticmethod
-    def sintetizar_corpus_web_em_markdown(artigos: List[ArtigoCientificoPesquisadoSchema]) -> str:
+    def sintetizar_corpus_web_em_markdown(artigos: list[ArtigoCientificoPesquisadoSchema]) -> str:
         """Sintetiza os artigos científicos recuperados em documento Markdown para indexação no RAG e consumo dos agentes."""
         if not artigos:
             return "Nenhuma obra acadêmica adicional localizada na pesquisa web."

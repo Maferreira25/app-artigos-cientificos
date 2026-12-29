@@ -27,12 +27,18 @@ async function loadModelSettings() {
       select.className = "form-input";
       quality.id = select.id + "-quality";
       select.setAttribute("aria-describedby", quality.id);
+      const opcional = role === "counter_review" || role === "arbiter";
+      if (opcional) select.add(new Option("Desativado", ""));
       for (const [id, entry] of Object.entries(options)) select.add(new Option(entry.name, id));
-      if (!options[current[role]]) select.add(new Option(current[role] + " (configurado)", current[role]));
+      if (current[role] && !options[current[role]]) select.add(new Option(current[role] + " (configurado)", current[role]));
       select.value = current[role];
-      select.disabled = !Object.keys(options).length || (provider !== "openrouter" && role !== "research_advisor");
+      select.disabled = (!Object.keys(options).length && !opcional) || (provider !== "openrouter" && role !== "research_advisor");
       const describe = () => {
-        quality.textContent = options[select.value]?.quality || "Modelo configurado para esta etapa.";
+        quality.textContent = opcional
+          ? (role === "counter_review"
+            ? "Ative os dois papéis com modelos de três desenvolvedores distintos. Há chamadas adicionais cobradas pelo OpenRouter."
+            : "Só recebe as divergências. Confira se o perfil escolhido mantém os três desenvolvedores distintos.")
+          : options[select.value]?.quality || "Modelo configurado para esta etapa.";
       };
       describe();
       select.onchange = () => {
@@ -61,7 +67,7 @@ async function loadModelSettings() {
           throw new Error(typeof failure.detail === "string" ? failure.detail : "Falha ao salvar os modelos.");
         }
         for (const role of Object.keys(changes)) {
-          if (!options[current[role]]) {
+          if (current[role] && !options[current[role]]) {
             const select = document.getElementById("model-" + role);
             if (request === modelRequest) Array.from(select.options).find(option => option.value === current[role])?.remove();
           }

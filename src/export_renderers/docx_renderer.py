@@ -4,8 +4,11 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Optional
-from src.export_renderers.markdown_utils import limpar_markdown_inline, obter_caminho_gravavel
+
+from src.export_renderers.markdown_utils import (
+    limpar_markdown_inline,
+    obter_caminho_gravavel,
+)
 from src.utils.atomic_artifacts import substituir_artefato_atomico
 from src.utils.tex_env import resolver_ambiente_tex
 
@@ -13,14 +16,13 @@ logger = logging.getLogger(__name__)
 
 try:
     import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.opc.constants import CONTENT_TYPE, RELATIONSHIP_TYPE
     from docx.opc.packuri import PackURI
     from docx.opc.part import XmlPart
-    from docx.oxml import OxmlElement
+    from docx.oxml import OxmlElement, parse_xml
     from docx.oxml.ns import nsdecls
-    from docx.oxml import parse_xml
     from docx.shared import Cm, Pt
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
     PYTHON_DOCX_AVAILABLE = True
 except ImportError:
     PYTHON_DOCX_AVAILABLE = False
@@ -29,7 +31,7 @@ except ImportError:
 class DocxRenderer:
     """Renderizador de documentos acadêmicos DOCX nas normas ABNT."""
 
-    def compilar_docx(self, md_path: Path) -> Optional[Path]:
+    def compilar_docx(self, md_path: Path) -> Path | None:
         """Converte o arquivo Markdown para DOCX formatado estritamente nas normas ABNT."""
         if not md_path.exists():
             return None
@@ -59,7 +61,7 @@ class DocxRenderer:
                 return None
         return None
 
-    def gerar_docx_nativo(self, markdown_text: str, docx_path: Path) -> Optional[Path]:
+    def gerar_docx_nativo(self, markdown_text: str, docx_path: Path) -> Path | None:
         """Gera DOCX conforme normas ABNT (margens 3/3/2/2, Times 12, justificado, 1.25cm indent, 1.5 espaçamento)."""
         if not PYTHON_DOCX_AVAILABLE:
             return None

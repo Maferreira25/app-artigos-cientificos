@@ -1,16 +1,17 @@
 import asyncio
-from typing import Optional
+from pathlib import Path
+
 import typer
 from rich.console import Console
-from rich.table import Table
 from rich.panel import Panel
-from pathlib import Path
+from rich.table import Table
+
 from src.config import config
-from src.orchestrator import AcademicPipelineOrchestrator
-from src.improver import AcademicPaperImprover
 from src.exporter import AcademicExporter
-from src.rag_store import RagStore
+from src.improver import AcademicPaperImprover
 from src.mcp_client import JurisprudenciaMcpClient
+from src.orchestrator import AcademicPipelineOrchestrator
+from src.rag_store import RagStore
 
 app = typer.Typer(help="Pipeline Autônomo Local de Artigos e Teses de Doutorado com Integração MCP")
 console = Console()
@@ -43,8 +44,11 @@ def run(
         "--idioma",
         help="Idioma do artigo: pt (Português) ou es (Espanhol)"
     ),
+    metodo: str = typer.Option("automatico", "--metodo", help="automatico, documental ou jurimetria"),
 ):
     """Executa o pipeline autônomo completo governado pelos 6 Quality Gates."""
+    if metodo not in {"automatico", "documental", "jurimetria"}:
+        raise typer.BadParameter("Escolha automatico, documental ou jurimetria.")
     console.print(Panel.fit(
         f"[bold blue]Pipeline Autônomo de Teses e Artigos Acadêmicos[/bold blue]\n"
         f"Título: [cyan]{titulo}[/cyan]\n"
@@ -57,7 +61,7 @@ def run(
     async def _exec():
         orchestrator = AcademicPipelineOrchestrator(threshold=threshold, max_gate_retries=2)
         console.print("[cyan]Iniciando orquestração autônoma com os modelos OpenRouter...[/cyan]")
-        state = await orchestrator.executar_pipeline_completo(titulo=titulo, tema=tema, idioma=idioma)
+        state = await orchestrator.executar_pipeline_completo(titulo=titulo, tema=tema, idioma=idioma, metodo=metodo)
         return state
 
     state = asyncio.run(_exec())
@@ -80,9 +84,10 @@ def run(
 
     console.print(table)
 
+    exporter = AcademicExporter()
+    console.print(f"Parecer científico: {exporter.gerar_parecer_cientifico(state)}")
     if state.status_geral == "HOMOLOGADO_SUCESSO":
-        console.print("[bold green]✨ Todos os 6 Quality Gates foram Aprovados com Sucesso![/bold green]")
-        exporter = AcademicExporter()
+        from src.export_validation import validar_entrega
         md_path = exporter.gerar_markdown_consolidado(state)
         console.print(f"[bold cyan]Documento Markdown ABNT gerado em:[/bold cyan] {md_path}")
         
@@ -91,6 +96,7 @@ def run(
             console.print(f"[bold cyan]Documento DOCX compilado em:[/bold cyan] {docx_path}")
             
         pdf_path = exporter.compilar_pdf(md_path)
+        validar_entrega(md_path, [docx_path, pdf_path])
         if pdf_path:
             console.print(f"[bold cyan]Documento PDF compilado em:[/bold cyan] {pdf_path}")
     else:
@@ -106,7 +112,7 @@ def improve(
         exists=True,
         readable=True
     ),
-    titulo: Optional[str] = typer.Option(
+    titulo: str | None = typer.Option(
         None,
         "--titulo", "-t",
         help="Título customizado para a obra (opcional, por padrão extrai do arquivo)"
@@ -130,7 +136,7 @@ def improve(
     async def _exec():
         return await improver.aprimorar_paper(caminho_arquivo=arquivo, titulo_customizado=titulo)
 
-    state, relatorio = asyncio.run(_exec())
+    _state, relatorio = asyncio.run(_exec())
 
     # Exibição do Painel da Banca
     diag = relatorio["diagnostico_inicial"]
@@ -211,8 +217,8 @@ def corpus():
 
 @app.command()
 def test_mcp(
-    url: Optional[str] = typer.Option(None, "--url", help="URL do Servidor MCP (padrão: MCP_URL do .env)"),
-    token: Optional[str] = typer.Option(None, "--token", help="Bearer Token MCP (padrão: MCP_BEARER_TOKEN do .env)"),
+    url: str | None = typer.Option(None, "--url", help="URL do Servidor MCP (padrão: MCP_URL do .env)"),
+    token: str | None = typer.Option(None, "--token", help="Bearer Token MCP (padrão: MCP_BEARER_TOKEN do .env)"),
     tema: str = typer.Option("modulação de efeitos", "--tema", help="Tema jurídico para testar consulta remota")
 ):
     """Testa a conectividade com o servidor JurisprudênciaIA MCP."""

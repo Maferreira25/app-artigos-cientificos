@@ -3,22 +3,30 @@ import re
 import shutil
 import subprocess
 import textwrap
+import unicodedata
 from pathlib import Path
-from typing import List, Optional, Tuple
+
 from src.config import config
-from src.export_renderers.markdown_utils import limpar_markdown_inline, obter_caminho_gravavel
+from src.export_renderers.markdown_utils import (
+    limpar_markdown_inline,
+    obter_caminho_gravavel,
+)
 from src.utils.atomic_artifacts import substituir_artefato_atomico
 from src.utils.tex_env import resolver_ambiente_tex
 
 logger = logging.getLogger(__name__)
 
+class _RodapeCheio(Exception):
+    """O texto das notas excedeu a margem disponível nesta página."""
+
+
 try:
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.units import cm
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.enums import TA_JUSTIFY, TA_LEFT, TA_CENTER
-    from reportlab.platypus import SimpleDocTemplate, Paragraph
+    from reportlab.lib.units import cm
     from reportlab.pdfgen import canvas
+    from reportlab.platypus import Paragraph, SimpleDocTemplate
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
@@ -58,7 +66,7 @@ if REPORTLAB_AVAILABLE:
             super().save()
 
         def draw_footnotes(self):
-            if not self._page_footnotes:
+            if not self._page_footnotes or not self._footnotes:
                 return
             self.setLineWidth(0.5)
             self.line(3 * cm, 4.6 * cm, 8 * cm, 4.6 * cm)
@@ -68,6 +76,8 @@ if REPORTLAB_AVAILABLE:
                 item = Paragraph(f"{number}. {PdfRenderer.formatar_tags_inline_reportlab(self._footnotes[number])}", style)
                 _, height = item.wrap(16 * cm, 4 * cm)
                 y -= height
+                if y < 0.5 * cm:
+                    raise _RodapeCheio
                 item.drawOn(self, 3 * cm, y)
                 y -= 3
 
@@ -110,7 +120,7 @@ class PdfRenderer:
         raw = texto.encode("cp1252", errors="replace")
         return raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
-    def compilar_pdf(self, md_path: Path) -> Optional[Path]:
+    def compilar_pdf(self, md_path: Path) -> Path | None:
         """Converte o arquivo Markdown para PDF nas normas ABNT com texto estritamente justificado."""
         if not md_path.exists():
             return None
@@ -153,10 +163,11 @@ class PdfRenderer:
             logger.warning("Compilação PDF nativa falhou: %s", exc)
             return None
 
-    def gerar_pdf_reportlab(self, markdown_text: str, pdf_path: Path) -> Optional[Path]:
+    def gerar_pdf_reportlab(self, markdown_text: str, pdf_path: Path) -> Path | None:
         """Gera PDF estritamente conforme as normas da ABNT (NBR 14724/6022/10520) com texto justificado."""
         if not REPORTLAB_AVAILABLE:
             return None
+        markdown_text = unicodedata.normalize("NFC", markdown_text)
         footnotes = {
             int(number): content for number, content in re.findall(
                 r"^\[\^(\d+)\]:\s*(.+)$", markdown_text, flags=re.MULTILINE
@@ -233,9 +244,7 @@ class PdfRenderer:
             elif line.startswith(">"):
                 story.append(FootnotedParagraph(self.formatar_tags_inline_reportlab(limpar_markdown_inline(line.lstrip(">").strip())),
                                                estilo_citacao_longa, [int(n) for n in re.findall(r"\[\^(\d+)\]", line)]))
-            elif line.startswith("**") and ("Pesquisador" in line or "Prof." in line or "Orientador" in line or "Natureza da Obra" in line):
-                story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_autoria))
-            elif line.startswith("*") and ("Universidade" in line or "Programa" in line or "Escola" in line):
+            elif line.startswith("**") and ("Pesquisador" in line or "Prof." in line or "Orientador" in line or "Natureza da Obra" in line) or line.startswith("*") and ("Universidade" in line or "Programa" in line or "Escola" in line):
                 story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_autoria))
             elif em_referencias:
                 story.append(Paragraph(self.formatar_tags_inline_reportlab(line), estilo_referencia))
@@ -258,15 +267,19 @@ class PdfRenderer:
 
             substituir_artefato_atomico(target_path, build_pdf, suffix=".tmp.pdf")
             return target_path if target_path.exists() else None
+        except _RodapeCheio:
+            # Recompilar em notas finais somente se uma página efetivamente transbordou.
+            com_notas_finais = re.sub(r"(?m)^\[\^(\d+)\]:\s*", r"\1. ", markdown_text)
+            return self.gerar_pdf_reportlab(com_notas_finais, pdf_path)
         except Exception as exc:
             logger.warning("Falha ao construir PDF ReportLab: %s", exc)
             return None
 
-    def gerar_pdf_abnt_nativo(self, markdown_text: str, pdf_path: Path) -> Optional[Path]:
+    def gerar_pdf_abnt_nativo(self, markdown_text: str, pdf_path: Path) -> Path | None:
         """Gera arquivo PDF 1.4 estruturado nas normas ABNT NBR 14724 (A4, margens 3cm/2cm)."""
         page_w, page_h = 595.28, 841.89
         margin_left, margin_top, margin_right, margin_bottom = 85.04, 85.04, 56.69, 56.69
-        blocos: List[Tuple[str, int, float, float, float, str]] = []
+        blocos: list[tuple[str, int, float, float, float, str]] = []
 
         for raw_line in markdown_text.splitlines():
             line = raw_line.strip()
@@ -300,12 +313,12 @@ class PdfRenderer:
                 for wline in textwrap.wrap(limpar_markdown_inline(line), width=80):
                     blocos.append(("F1", 12, 18.0, 0.0, 0.0, wline))
 
-        paginas_streams: List[bytes] = []
+        paginas_streams: list[bytes] = []
         y_cursor = page_h - margin_top
-        comandos_pagina: List[bytes] = []
+        comandos_pagina: list[bytes] = []
         num_pagina = 1
 
-        def fechar_pagina(num_pag: int, cmds: List[bytes]) -> bytes:
+        def fechar_pagina(num_pag: int, cmds: list[bytes]) -> bytes:
             header_cmd = (
                 f"BT /F1 10 Tf {page_w - margin_right - 20:.2f} {page_h - 45.0:.2f} Td ({num_pag}) Tj ET"
             ).encode("ascii")
@@ -330,7 +343,7 @@ class PdfRenderer:
         if comandos_pagina or not paginas_streams:
             paginas_streams.append(fechar_pagina(num_pagina, comandos_pagina))
 
-        objetos: List[bytes] = [
+        objetos: list[bytes] = [
             b"<< /Type /Catalog /Pages 2 0 R >>",
             b"",
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
@@ -338,7 +351,7 @@ class PdfRenderer:
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>",
         ]
 
-        kids_refs: List[str] = []
+        kids_refs: list[str] = []
         for stream_bytes in paginas_streams:
             page_obj_id = len(objetos) + 1
             content_obj_id = len(objetos) + 2
@@ -355,7 +368,7 @@ class PdfRenderer:
         objetos[1] = f"<< /Type /Pages /Kids [{' '.join(kids_refs)}] /Count {len(kids_refs)} >>".encode("ascii")
 
         out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-        offsets: List[int] = [0]
+        offsets: list[int] = [0]
         for idx, obj_bytes in enumerate(objetos, start=1):
             offsets.append(len(out))
             out.extend(f"{idx} 0 obj\n".encode("ascii") + obj_bytes + b"\nendobj\n")

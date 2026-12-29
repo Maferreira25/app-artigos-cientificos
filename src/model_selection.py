@@ -7,14 +7,15 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from src.config import config, model_for, selected_models
-
+from src.config import ASTRA_MODEL, config, model_for, modelos_banca, selected_models
 
 ROLES = {
     "supervisor": "Supervisão", "literature": "Pesquisa", "methodology": "Método",
     "writer": "Redação", "defense": "Banca", "research_advisor": "Orientação de pesquisa",
+    "counter_review": "Contraparecerista", "arbiter": "Árbitro de divergências",
 }
 QUALITIES = {
+    ASTRA_MODEL: "GPT-6.3 Astra para avaliação crítica e conferência dos fundamentos do artigo.",
     "openai/gpt-6.2-astra": "Raciocínio aprofundado para problemas científicos exigentes.",
     "openai/gpt-6.2-sol": "Versatilidade e eficiência em tarefas do dia a dia.",
     "anthropic/claude-fable-5.2": "Teto máximo para redação científica densa e raciocínio complexo.",
@@ -23,6 +24,9 @@ QUALITIES = {
     "google/gemini-4-neon": "Rapidez em tarefas que exigem várias etapas.",
     "google/gemini-4-carbon": "Contexto longo (1M) com raciocínio avançado da família Gemini.",
     "openai/gpt-5.4": "Banca examinadora rigorosa de família distinta para auditoria.",
+    "openai/gpt-4o-mini": "Modelo leve para revisão do manuscrito.",
+    "anthropic/claude-haiku-4.5": "Revisão independente das críticas e das evidências.",
+    "google/gemini-3.5-flash": "Análise das divergências entre pareceres.",
     "openai/gpt-5-mini": "Auditoria crítica rápida e econômica.",
     "deepseek/deepseek-v4-pro": "Ótimo custo-benefício em extração, metodologia e estruturação.",
     "anthropic/claude-sonnet-4.6": "Elaboração e revisão de documentos em várias rodadas.",
@@ -34,7 +38,7 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "literature": "deepseek/deepseek-v4-pro",
         "methodology": "deepseek/deepseek-v4-pro",
         "writer": "anthropic/claude-opus-5.5",
-        "defense": "openai/gpt-5.4",
+        "defense": ASTRA_MODEL,
     },
     "maximo": {
         "research_advisor": "anthropic/claude-fable-5.2",
@@ -71,6 +75,13 @@ def _preferences(changes=None):
     with closing(sqlite3.connect(config.jobs_db_path, timeout=5)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS model_preferences (role TEXT PRIMARY KEY, model TEXT NOT NULL)")
         if changes:
+            if changes.keys() & {"defense", "counter_review", "arbiter"}:
+                db.execute("BEGIN IMMEDIATE")
+                anteriores = dict(db.execute("SELECT role, model FROM model_preferences"))
+                try:
+                    modelos_banca(anteriores | changes)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from None
             db.executemany("INSERT OR REPLACE INTO model_preferences VALUES (?, ?)", changes.items())
         return dict(db.execute("SELECT role, model FROM model_preferences"))
 
@@ -123,10 +134,11 @@ async def save_models(request: ModelChanges):
         raise HTTPException(422, "Etapa desconhecida.")
     if config.llm_provider != "openrouter" and changes.keys() - {"research_advisor"}:
         raise HTTPException(409, "Selecione OpenRouter como provedor da aplicação.")
-    if set(changes.values()) - QUALITIES.keys():
+    ativos = {v for k, v in changes.items() if v or k not in {"counter_review", "arbiter"}}
+    if ativos - QUALITIES.keys():
         raise HTTPException(422, "Modelo desconhecido.")
-    available = await available_models()
-    if set(changes.values()) - available.keys():
+    available = await available_models() if ativos else {}
+    if ativos - available.keys():
         raise HTTPException(409, "A disponibilidade mudou. Reabra as configurações.")
     await asyncio.to_thread(_preferences, changes)
     return {"saved": changes}

@@ -20,6 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+nexus = ["psycopg2-binary>=2.9.10,<3"]
 documents = [
     "pymupdf>=1.24.0",
     "pypdf>=4.0.0",
@@ -47,4 +48,22 @@ markers = [
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.ruff.lint]
+ignore = [
+    "BLE001",
+    "C408",
+    "S110",
+    "S112",
+    "B008",
+    "SIM102",
+    "RUF012",
+    "TRY004",
+    "ISC004",
+    "SIM118",
+    "PIE810",
+    "UP022",
+    "FLY002",
+    "SIM115",
+]
 

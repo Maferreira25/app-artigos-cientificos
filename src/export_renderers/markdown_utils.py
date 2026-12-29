@@ -1,9 +1,9 @@
 import re
 import time
 from pathlib import Path
-from typing import List, Tuple
+
+from src.evidence import CASE, case_key, citacoes_identificadas
 from src.schemas import DocumentoAcademicoState
-from src.evidence import CASE, case_key
 
 
 def limpar_markdown_inline(texto: str) -> str:
@@ -59,9 +59,9 @@ def obter_rotulos_idioma(idioma: str = "pt") -> dict:
     }
 
 
-def ordenar_chaves_capitulos(chaves: List[str]) -> List[str]:
+def ordenar_chaves_capitulos(chaves: list[str]) -> list[str]:
     """Garante ordenação canônica estrita para os capítulos do documento (ABNT NBR 6022 / 14724)."""
-    def _peso(k: str) -> Tuple[int, str]:
+    def _peso(k: str) -> tuple[int, str]:
         k_low = k.lower().strip()
         if k_low.startswith("1.") or "introdução" in k_low or "introducao" in k_low or "introducción" in k_low:
             return (1, k)
@@ -79,37 +79,82 @@ def ordenar_chaves_capitulos(chaves: List[str]) -> List[str]:
     return sorted(chaves, key=_peso)
 
 
-def _formatar_autor_abnt(nome_autor: str) -> str:
-    nome = (nome_autor or "").strip()
+_SUFIXOS_SOBRENOME = {"filho", "filha", "neto", "neta", "júnior", "junior", "sobrinho", "sobrinha"}
+
+
+def _inverter_um_autor_abnt(nome: str) -> str:
+    nome = re.sub(r"\s+", " ", (nome or "").strip())
     if not nome:
         return "AUTOR DESCONHECIDO"
     if "," in nome:
-        return nome
+        esq, dir_ = [p.strip() for p in nome.split(",", 1)]
+        if dir_:
+            return f"{esq.upper()}, {dir_}"
+        return esq.upper()
     partes = nome.split()
+    if len(partes) >= 3 and partes[-1].lower() in _SUFIXOS_SOBRENOME:
+        return f"{partes[-2].upper()} {partes[-1].upper()}, {' '.join(partes[:-2])}"
     if len(partes) > 1:
         return f"{partes[-1].upper()}, {' '.join(partes[:-1])}"
     return nome.upper()
 
 
-def padrao_citacao_autor_ano(artigo) -> str:
-    """Expressão para uma chamada autor-ano com os autores e o ano informados."""
-    ano = (artigo.ano or "").strip()
-    if not re.fullmatch(r"\d{4}", ano):
-        return ""
-    autores = [item.strip() for item in re.split(r",|\s+e\s+|\s+&\s+", artigo.autores or "") if item.strip()]
-    sobrenomes = [item.split()[-1] for item in autores]
-    if not sobrenomes:
-        return ""
-    if len(sobrenomes) == 1:
-        return rf"\b{re.escape(sobrenomes[0])}\s*\(\s*{ano}\s*\)"
+def _formatar_autor_abnt(nome_autor: str) -> str:
+    nome = (nome_autor or "").strip()
+    if not nome:
+        return "AUTOR DESCONHECIDO"
+    if ";" in nome:
+        autores = [a.strip() for a in nome.split(";") if a.strip()]
+    elif "," in nome:
+        partes_v = [p.strip() for p in nome.split(",") if p.strip()]
+        # Se ha varios nomes completos separados por virgula (ex: "Camilla Varella, Adriana Monteiro"), divide em autores
+        if len(partes_v) >= 2 and all(len(p.split()) >= 2 for p in partes_v):
+            autores = partes_v
+        else:
+            autores = [nome]
+    elif re.search(r"\s+(?:e|&)\s+", nome):
+        autores = [a.strip() for a in re.split(r"\s+(?:e|&)\s+", nome) if a.strip()]
     else:
-        nomes = r"\s+(?:e|&)\s+".join(re.escape(nome) for nome in sobrenomes)
-        return rf"\b{nomes}\s*\(\s*{ano}\s*\)"
+        autores = [nome]
+
+    formatados = [_inverter_um_autor_abnt(a) for a in autores]
+    if len(formatados) > 3:
+        return f"{formatados[0]} et al."
+    return "; ".join(formatados)
+
+
+def chamada_narrativa(artigo) -> str:
+    """Forma que o redator deve usar para identificar a obra sem abreviar coautores."""
+    if not re.fullmatch(r"\d{4}[a-z]?", (artigo.ano or "").strip()) or not artigo.autores.strip():
+        return ""
+    abnt = _formatar_autor_abnt(artigo.autores)
+    nomes = [item.split(",")[0].strip().title() for item in abnt.split(";")]
+    if abnt.endswith(" et al."):
+        grupo = nomes[0] + " et al."
+    elif len(nomes) > 1:
+        grupo = ", ".join(nomes[:-1]) + " e " + nomes[-1]
+    else:
+        grupo = nomes[0]
+    return f"{grupo} ({artigo.ano.strip()})"
+
+
+def padrao_citacao_autor_ano(artigo) -> str:
+    ano = (artigo.ano or "").strip()
+    if not re.fullmatch(r"\d{4}[a-z]?", ano) or not artigo.autores.strip():
+        return ""
+    abnt = _formatar_autor_abnt(artigo.autores)
+    nomes = [re.escape(item.split(",")[0].strip()) for item in abnt.split(";")]
+    grupo = r"(?:\s+(?:e|and|y|&)\s+|[,;]\s*)".join(nomes)
+    if len(nomes) > 1 or abnt.endswith(" et al."):
+        abreviado = nomes[0] + r"\s+et\s+al\.?"
+        grupo = abreviado if abnt.endswith(" et al.") else rf"(?:{grupo}|{abreviado})"
+    pagina = r"(?:,\s*p{1,2}\.\s*\d+(?:[-–]\d+)?)?"
+    return rf"(?:\b{grupo}\s*\(\s*{ano}{pagina}\s*\)|(?<=[(;])\s*{grupo},\s*{ano}{pagina}(?=\s*[;)])|\(\s*{grupo},\s*{ano}{pagina}\s*\))"
 
 
 def _citado_por_autor_ano(artigo, corpo: str) -> bool:
     padrao = padrao_citacao_autor_ano(artigo)
-    return bool(padrao and re.search(padrao, corpo, flags=re.IGNORECASE))
+    return bool(padrao and re.search(padrao, corpo, re.IGNORECASE))
 
 
 def anotar_fontes_verificadas(texto: str, artigos, notas: dict) -> str:
@@ -128,19 +173,19 @@ def anotar_fontes_verificadas(texto: str, artigos, notas: dict) -> str:
                 referencia += f", {artigo.ano}"
             notas[chave] = (numero, f"{referencia}. {artigo.doi_ou_url}")
         numero = notas[chave][0]
-        texto = re.sub(padrao, lambda m: f"{m.group()}[^{numero}]", texto, flags=re.IGNORECASE)
+        texto = re.sub(padrao, lambda m, n=numero: f"{m.group()}[^{n}]", texto, flags=re.IGNORECASE)
     return texto
 
 
-def gerar_referencias_tematicas(state: DocumentoAcademicoState) -> List[str]:
+def gerar_referencias_tematicas(state: DocumentoAcademicoState) -> list[str]:
     """Gera referências bibliográficas e jurisprudenciais estritamente contextuais (ABNT NBR 6023)."""
-    refs: List[str] = []
-    body = "\n".join([state.resumo, *state.capitulos.values(), state.conclusao]).casefold()
-    cited = {case_key(m) for m in CASE.finditer(body)}
+    refs: list[str] = []
+    body = "\n".join([state.resumo, state.abstract, *state.capitulos.values(), state.conclusao]).casefold()
+    cited = {chave for _, chave in citacoes_identificadas(body, state.precedentes_mcp) if chave}
 
     for p in state.precedentes_mcp:
         match = CASE.fullmatch(p.processo)
-        if p.origem != "mcp" or not match or case_key(match, p.tribunal) not in cited:
+        if p.origem not in {"mcp", "oficial", "datajud", "nexus"} or not match or case_key(match, p.tribunal) not in cited:
             continue
         ref_prec = f"BRASIL. {p.tribunal}. *{p.processo}*."
         if p.relator:
@@ -157,7 +202,7 @@ def gerar_referencias_tematicas(state: DocumentoAcademicoState) -> List[str]:
         if not art.verificada or not (identificado or _citado_por_autor_ano(art, body)):
             continue
         sobrenome_fmt = _formatar_autor_abnt(art.autores)
-        ref_art = f"{sobrenome_fmt}. {art.titulo}. *{art.periodico_ou_repositorio}*{f', {art.ano}' if art.ano else ''}.{f' Disponível em: <{art.doi_ou_url}>.' if art.doi_ou_url else ''}"
+        ref_art = f"{sobrenome_fmt.rstrip('.')}. {art.titulo}. *{art.periodico_ou_repositorio}*{f', {art.ano}' if art.ano else ''}.{f' Disponível em: <{art.doi_ou_url}>.' if art.doi_ou_url else ''}"
         if ref_art not in refs:
             refs.append(ref_art)
 

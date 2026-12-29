@@ -4,7 +4,7 @@ from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
 from src.improver import AcademicPaperImprover
 from src.orchestrator import AcademicPipelineOrchestrator
 from src.rag_store import RagStore
-from src.schemas import DocumentoAcademicoState, GateAvaliadoEnum
+from src.schemas import DocumentoAcademicoState
 
 
 def test_continuous_scoring_varies_with_content_density():
@@ -50,12 +50,38 @@ async def test_orchestrator_incremental_improvement_max_3_cycles(tmp_path, monke
         return "STJ REsp 456/SP. Registro consultado."
 
     async def literature(*args, **kwargs):
-        return []
+        from src.schemas import ArtigoCientificoPesquisadoSchema
+
+        return [ArtigoCientificoPesquisadoSchema(
+            titulo=f"Direito Tributário e Segurança Jurídica {i}", autores=autor, ano="2024",
+            periodico_ou_repositorio="Revista", doi_ou_url=f"https://example.org/{i}",
+            trecho_evidencia=f"Análise da segurança jurídica no caso {i}.", verificada=True,
+        ) for i, autor in enumerate(("Ana Silva", "José Souza"))]
 
     async def generate(**kwargs):
+        import json
+
+        sistema = kwargs.get("system_prompt", "")
+        if "Planeje uma contribuição" in sistema:
+            fontes = json.loads(kwargs["prompt"])["fontes"]
+            ids = ["D1", "D2"] + [k for k in fontes if k.startswith("J")][:1]
+            return json.dumps(dict(estado_da_arte="Dois casos", lacuna="Critérios", proposta="Teste",
+                alternativa="Exceção", objecao="Custo", resposta="Limitação", refutacao="Contraprova",
+                matriz=[dict(fonte=k, premissa="Análise", limite="Caso", objecao="Custo",
+                             resposta="Limitação", aplicacao="Caso individual") for k in ids]))
+        if "parecerista adversarial" in sistema:
+            trecho = json.loads(kwargs["prompt"])["paragrafos"]["1"][:50]
+            return json.dumps(dict(paragrafo=1, trecho=trecho, critica="Escopo limitado", pendente=False, correcoes=[]))
+        if "dois resumos acadêmicos" in kwargs["prompt"]:
+            return json.dumps(dict(resumo="Estudo documental dos casos selecionados. " * 22,
+                                   abstract="Documentary study of selected cases. " * 22))
         if "apontamentos (lista)" in kwargs["prompt"]:
             return '{"parecer":"Revisado","apontamentos":[]}'
-        return "O estudo confronta as hipóteses concorrentes com a documentação recuperada. " * 10
+        secao = next((n for n in range(1, 5) if f"SEÇÃO {n}" in kwargs["prompt"]), 0)
+        trecho = "O estudo confronta as hipóteses concorrentes com a documentação recuperada. "
+        if secao == 2 or "Revise o desenvolvimento" in kwargs["prompt"]:
+            return "\n\n".join(f"Análise do caso {i}. " + trecho * 16 for i in range(4))
+        return f"Análise da questão {secao}. " + trecho * 10
 
     monkeypatch.setattr(orch.mcp_client, "call_tool", mcp)
     monkeypatch.setattr(orch.llm_client, "generate", generate)

@@ -1,10 +1,10 @@
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 
-def caminho_temporario_irmao(target: Path, suffix: Optional[str] = None) -> Path:
+def caminho_temporario_irmao(target: Path, suffix: str | None = None) -> Path:
     fd, name = tempfile.mkstemp(
         prefix=f".{target.name}.",
         suffix=suffix or ".tmp",
@@ -14,7 +14,7 @@ def caminho_temporario_irmao(target: Path, suffix: Optional[str] = None) -> Path
     return Path(name)
 
 
-def substituir_artefato_atomico(target: Path, writer: Callable[[Path], None], suffix: Optional[str] = None) -> Path:
+def substituir_artefato_atomico(target: Path, writer: Callable[[Path], None], suffix: str | None = None) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = caminho_temporario_irmao(target, suffix=suffix)
     try:

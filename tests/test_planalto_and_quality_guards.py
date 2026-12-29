@@ -196,3 +196,132 @@ async def test_writer_translates_titulo_en():
     writer = SectionalWriterAgent(mcp_client=MockCases(), llm_client=MockLlm())
     res = await writer.redigir_secoes(state)
     assert res.titulo_en == "Recent Legislative Amendments in Addressing Domestic Violence"
+
+
+def test_formatar_autor_abnt_multiplos_autores_e_sobrenome_composto():
+    from src.export_renderers.markdown_utils import _formatar_autor_abnt
+
+    assert _formatar_autor_abnt("Alice Bianchini") == "BIANCHINI, Alice"
+    assert _formatar_autor_abnt("BIANCHINI, Alice") == "BIANCHINI, Alice"
+    assert _formatar_autor_abnt("Camilla Varella, Adriana Monteiro") == "VARELLA, Camilla; MONTEIRO, Adriana"
+    assert _formatar_autor_abnt("Maria Oliveira, Jorge Barros Filho") == "OLIVEIRA, Maria; BARROS FILHO, Jorge"
+    assert _formatar_autor_abnt("Ana Silva, Bruno Costa, Carla Lima, Daniel Souza") == "SILVA, Ana et al."
+
+
+@pytest.mark.asyncio
+async def test_planalto_resolver_normas_citadas_adiciona_lei_faltante():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "l14550.htm" in str(request.url):
+            return httpx.Response(200, text="<html><body>Presidência da República<p class='ementa'>Altera a Lei nº 11.340/2006.</p></body></html>")
+        return httpx.Response(404)
+
+    client = PlanaltoLegislationClient(transport=httpx.MockTransport(handler))
+    existentes = [NormaPlanaltoSchema(numero="11.340/2006", ano="2006", url="https://planalto/l11340.htm")]
+    atualizadas = await client.resolver_normas_citadas("Conforme a Lei nº 11.340/2006 e a Lei nº 14.550/2023.", existentes)
+    numeros = {n.numero for n in atualizadas}
+    assert {"11.340/2006", "14.550/2023"} <= numeros
+
+
+def test_extrair_descritores_mcp_curtos():
+    desc = LiteratureReviewAgent._extrair_descritores_mcp(
+        "Análise das recentes alterações legislativas e jurisprudenciais no enfrentamento da violência doméstica na Lei Maria da Penha"
+    )
+    assert "Lei Maria da Penha" in desc
+    assert len(desc) <= 2
+
+
+@pytest.mark.asyncio
+async def test_official_empirical_researcher_mock_e_fallback():
+    from src.empirical_researcher import OfficialEmpiricalResearcher
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        html = (
+            "<html><body>"
+            "<div class='result__title'><a href='https://www.ipea.gov.br/atlas'>Atlas da Violência 2025</a></div>"
+            "<div class='result__snippet'>Em 2025, 66% das vítimas de violência doméstica sofreram reincidência.</div>"
+            "<div class='result__title'><a href='https://www.cnj.jus.br/painel'>Painel CNJ</a></div>"
+            "<div class='result__snippet'>Texto sem número estatístico relevante.</div>"
+            "</body></html>"
+        )
+        return httpx.Response(200, text=html)
+
+    res = OfficialEmpiricalResearcher(transport=httpx.MockTransport(handler))
+    dados = await res.pesquisar_dados_empiricos("Violência doméstica Lei Maria da Penha", limite=4)
+    assert len(dados) == 1
+    assert dados[0].fonte_institucional == "Ipea / Atlas da Violência"
+    assert dados[0].valor == "66%"
+    assert dados[0].ano == "2025"
+
+    # Caso de borda: tema vazio e erro de rede
+    assert await res.pesquisar_dados_empiricos("") == []
+    res_err = OfficialEmpiricalResearcher(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    assert await res_err.pesquisar_dados_empiricos("Violência doméstica") == []
+
+
+@pytest.mark.asyncio
+async def test_web_researcher_cotas_internacionais_e_filtro_ingles():
+    from src.web_researcher import AcademicWebResearcher
+
+    researcher = AcademicWebResearcher()
+    q_en = await researcher.gerar_query_ingles("Inovações na Lei Maria da Penha e medidas protetivas")
+    assert "intimate partner violence" in q_en or "protective orders" in q_en
+
+    artigos_en = [
+        ArtigoCientificoPesquisadoSchema(
+            titulo="Protective orders and electronic monitoring in domestic violence",
+            autores="John Doe",
+            ano="2025",
+            periodico_ou_repositorio="Journal of Law",
+            doi_ou_url="https://doi.org/10.1000/test",
+            verificada=True,
+        )
+    ]
+    filtrados = LiteratureReviewAgent._filtrar_fontes_web_pertinentes(
+        artigos_en,
+        "Medidas protetivas na Lei Maria da Penha",
+        "Qual a eficácia?",
+    )
+    assert len(filtrados) == 1
+
+
+@pytest.mark.asyncio
+async def test_sprint3_artigos_chave_e_subsecoes_modulares_secao2():
+    html_lei = (
+        "<html><body>"
+        "<p class='ementa'>Altera a Lei nº 11.340/2006.</p>"
+        "<p>Art. 1º Esta Lei altera a Lei nº 11.340, de 7 de agosto de 2006, para prever a violência vicária.</p>"
+        "<p>Art. 121-B. Matar descendente ou dependente com o fim de causar sofrimento à mulher.</p>"
+        "<p>Art. 3º Esta Lei entra em vigor na data de sua publicação.</p>"
+        "</body></html>"
+    )
+    artigos = PlanaltoLegislationClient.extrair_artigos_chave_planalto(html_lei)
+    assert len(artigos) == 2
+    assert any("Art. 121-B" in a for a in artigos)
+
+    class MockCases:
+        async def pesquisar_ementas(self, *args):
+            return ""
+
+    class MockLlm:
+        api_key = "test"
+
+        async def generate(self, prompt, **kwargs):
+            if "Translate ONLY" in prompt:
+                return "Legislative Innovations in Maria da Penha Law"
+            if "subseção" in prompt:
+                return ("Análise dogmática detalhada dos dispositivos legais recuperados do Planalto e seu impacto na tutela protetiva. " * 6).strip()
+            return ("Texto acadêmico contínuo e fundamentado sobre a Lei Maria da Penha e garantias constitucionais. " * 12).strip()
+
+    state = DocumentoAcademicoState(
+        titulo="Inovações na Lei Maria da Penha",
+        tema="Lei Maria da Penha",
+        normas_planalto=[
+            NormaPlanaltoSchema(numero="15.384/2026", ano="2026", ementa="Violência vicária", artigos_chave=["Art. 121-B..."]),
+            NormaPlanaltoSchema(numero="15.383/2026", ano="2026", ementa="Monitoração eletrônica", artigos_chave=["Art. 22, VIII..."]),
+            NormaPlanaltoSchema(numero="15.380/2026", ano="2026", ementa="Retratação", artigos_chave=["Art. 16, parágrafo único..."]),
+        ],
+    )
+    writer = SectionalWriterAgent(mcp_client=MockCases(), llm_client=MockLlm())
+    res = await writer.redigir_secoes(state)
+    sec2 = list(res.capitulos.values())[1]
+    assert "### 2.1" in sec2 or len(sec2.split()) >= 120

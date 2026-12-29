@@ -1,16 +1,18 @@
 import pytest
 from pydantic import ValidationError
+
 from src.schemas import (
-    GateAvaliadoEnum,
-    StatusDecisaoEnum,
-    PrecedenteJudicialSchema,
-    JurisprudenciaMcpPayloadSchema,
-    ScoresPorCriterioSchema,
+    ArtigoCientificoPesquisadoSchema,
     DiretrizRefatoracaoSchema,
-    ParecerRevisaoGeralSchema,
     DocumentoAcademicoState,
-    ArtigoCientificoPesquisadoSchema
+    GateAvaliadoEnum,
+    JurisprudenciaMcpPayloadSchema,
+    ParecerRevisaoGeralSchema,
+    PrecedenteJudicialSchema,
+    ScoresPorCriterioSchema,
+    StatusDecisaoEnum,
 )
+
 
 def test_precedente_schema_valido():
     prec = PrecedenteJudicialSchema(

@@ -1,13 +1,74 @@
-import re
 import asyncio
+import hashlib
+import math
+import re
 import time
 from contextvars import ContextVar
 from functools import wraps
+from typing import Any
+
 import httpx
-from typing import Optional, Dict, Any, List
-from src.config import config
+
+from src.config import ASTRA_CACHE_MODELS, config
 
 usage_reporter = ContextVar("usage_reporter", default=None)
+
+
+async def gather_reviews(model, review, items, *, return_exceptions=False):
+    """No Astra, a primeira avaliação real grava o prefixo antes das demais."""
+    pending = list(items)
+    first = []
+    if model in ASTRA_CACHE_MODELS and len(pending) > 1:
+        first = await asyncio.gather(review(*pending[0]), return_exceptions=return_exceptions)
+        pending = pending[1:]
+    return first + await asyncio.gather(
+        *(review(*item) for item in pending), return_exceptions=return_exceptions
+    )
+
+
+def _astra_cache(messages, prefix):
+    # Sem marcador, o modo explícito evita pagar pela gravação de entradas de uso único.
+    options = {"prompt_cache_options": {"mode": "explicit"}}
+    if prefix is None:
+        return options
+    if not isinstance(prefix, str) or not prefix.strip():
+        raise ValueError("O prefixo do cache deve ser um texto não vazio.")
+    prompt = messages[-1]["content"]
+    if not prompt.startswith(prefix) or len(prefix) == len(prompt):
+        raise ValueError("O cache exige um prefixo comum seguido da tarefa específica.")
+    key = hashlib.sha256(prefix.encode("utf-8")).hexdigest()
+    blocks = [
+        {"type": "text", "text": prefix, "prompt_cache_breakpoint": {"mode": "explicit"}},
+        {"type": "text", "text": prompt[len(prefix):]},
+    ]
+    return {**options, "prompt_cache_key": key,
+            "messages": [*messages[:-1], {**messages[-1], "content": blocks}]}
+
+
+def _openrouter_usage(data, model):
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+
+    def count(value):
+        return value if type(value) is int and value >= 0 else None
+
+    result = {"model": data.get("model") or model, "tokens": count(usage.get("total_tokens"))}
+    if model not in ASTRA_CACHE_MODELS:
+        return result
+    cost = usage.get("cost")
+    if type(cost) in (int, float) and 0 <= cost < math.inf:
+        result["cost_usd"] = cost
+    prompt = count(usage.get("prompt_tokens"))
+    details = usage.get("prompt_tokens_details")
+    if prompt is not None:
+        result["prompt_tokens"] = prompt
+        if isinstance(details, dict):
+            for field in ("cached_tokens", "cache_write_tokens"):
+                value = count(details.get(field))
+                if value is not None and value <= prompt:
+                    result[field] = value
+    return result
 
 
 def measure_call(generate):
@@ -23,10 +84,14 @@ def measure_call(generate):
         finally:
             report = usage_reporter.get()
             if report:
-                report({"requested_model": model, "model": self.last_usage.get("model"),
-                        "tokens": self.last_usage.get("tokens"), "status": status,
+                usage = self.last_usage if status == "ok" else {}
+                report({"requested_model": model, "model": None, "tokens": None, **usage, "status": status,
                         "seconds": round(time.monotonic()-start, 2)})
     return measured
+
+
+class RespostaTruncada(RuntimeError):
+    """O provedor interrompeu a geração antes de entregar a resposta completa."""
 
 
 class LlmClient:
@@ -34,11 +99,11 @@ class LlmClient:
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
         timeout: float = 120.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None,
-        provider: Optional[str] = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        provider: str | None = None,
     ):
         self._explicit_provider = provider.lower() if provider is not None else None
         self.provider = (provider or config.llm_provider).lower()
@@ -67,8 +132,9 @@ class LlmClient:
 
     def _resolve_provider(self, model: str) -> str:
         """Roteamento híbrido: modelos com '/' vão para OpenRouter; sem '/' vão para Gemini."""
-        if self._explicit_provider is not None:
-            return self._explicit_provider
+        if self._explicit_provider is not None or self._explicit_api_key is not None:
+            # Uma credencial explícita pertence apenas ao provedor escolhido no construtor.
+            return self.provider
         if "/" in (model or ""):
             if config.openrouter_api_key or self.provider == "openrouter":
                 return "openrouter"
@@ -84,13 +150,18 @@ class LlmClient:
         self,
         model: str,
         prompt: str,
-        system_prompt: Optional[str] = None,
+        system_prompt: str | None = None,
         temperature: float = 0.3,
-        max_tokens: Optional[int] = None,
-        fallback_model: Optional[str] = None
+        max_tokens: int | None = None,
+        fallback_model: str | None = None,
+        response_format: dict[str, Any] | None = None,
+        require_model: bool = False,
+        cache_prefix: str | None = None,
     ) -> str:
         """Gera texto via o provedor configurado (híbrido por modelo), com retries e fallback resiliente."""
         effective_provider = self._resolve_provider(model)
+        if require_model and (effective_provider != "openrouter" or fallback_model):
+            raise ValueError("A banca independente exige OpenRouter sem modelo substituto.")
         if self._explicit_api_key is not None:
             effective_key = self._explicit_api_key
         elif effective_provider == "gemini":
@@ -101,10 +172,12 @@ class LlmClient:
 
         self._last_had_key = bool(effective_key)
         if not effective_key:
+            if require_model:
+                raise RuntimeError("Chave ausente para a banca independente.")
             # Modo offline / mock quando chave não estiver configurada
             return f"[Modo Offline Heurístico] Síntese gerada para o modelo {model}:\n{prompt[:300]}..."
 
-        messages: List[Dict[str, str]] = []
+        messages: list[dict[str, str]] = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
@@ -123,26 +196,33 @@ class LlmClient:
             fallback_model=fallback_model,
             api_key=effective_key,
             base_url=openrouter_base,
+            response_format=response_format,
+            require_model=require_model,
+            cache_prefix=cache_prefix,
         )
 
     async def _call_openrouter(
         self,
         *,
         model: str,
-        messages: List[Dict[str, str]],
+        messages: list[dict[str, str]],
         temperature: float,
-        max_tokens: Optional[int] = None,
-        fallback_model: Optional[str] = None,
-        api_key: Optional[str] = None,
+        max_tokens: int | None = None,
+        fallback_model: str | None = None,
+        api_key: str | None = None,
         base_url: str = "https://openrouter.ai/api/v1",
+        response_format: dict[str, Any] | None = None,
+        require_model: bool = False,
+        cache_prefix: str | None = None,
     ) -> str:
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
-            "temperature": temperature,
         }
         if max_tokens is not None and max_tokens > 0:
             payload["max_tokens"] = max_tokens
+        if response_format is not None:
+            payload["response_format"] = response_format
         headers = dict(self.headers)
         chave = api_key or self.api_key
         if chave:
@@ -150,34 +230,50 @@ class LlmClient:
         endpoint = f"{(self.base_url if api_key is None and self.provider != 'gemini' else base_url).rstrip('/')}/chat/completions"
 
         for attempt in range(3):
+            # Astra e Opus 5.5 não aceitam temperatura. Reavaliar após cada troca de modelo.
+            if payload["model"] in ASTRA_CACHE_MODELS:
+                params = _astra_cache(messages, cache_prefix)
+            elif payload["model"] == "anthropic/claude-opus-5.5":
+                params = {}
+            else:
+                params = {"temperature": temperature}
             try:
                 async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                    response = await client.post(endpoint, json=payload, headers=headers)
-                    if response.status_code == 402:
+                    response = await client.post(endpoint, json={**payload, **params}, headers=headers)
+                    if response.status_code == 402 and attempt == 0:
                         err_text = response.text
                         afford_match = re.search(r'can only afford (\d+)', err_text)
                         if afford_match:
                             afford_tokens = int(afford_match.group(1))
-                            novo_max = max(350, afford_tokens - 50)
-                            if payload.get("max_tokens") is None or novo_max < payload["max_tokens"]:
+                            novo_max = int(afford_tokens * 0.8)
+                            if novo_max >= 350 and novo_max < payload.get("max_tokens", float("inf")):
                                 payload["max_tokens"] = novo_max
                                 await asyncio.sleep(0.5)
                                 continue
                     response.raise_for_status()
                     data = response.json()
 
+                    if require_model and not re.fullmatch(
+                        re.escape(model) + r"(?:-\d{4}-\d{2}-\d{2})?", str(data.get("model") or "")
+                    ):
+                        raise RuntimeError("O provedor não confirmou o modelo independente solicitado.")
                     choices = data.get("choices", [])
+                    content = ""
                     if choices:
+                        if choices[0].get("finish_reason") == "length":
+                            raise RespostaTruncada("Resposta interrompida pelo limite de tokens")
                         msg = choices[0].get("message", {})
-                        raw_content = msg.get("content") or msg.get("reasoning_content") or msg.get("reasoning") or msg.get("refusal") or ""
+                        raw_content = msg.get("content") or msg.get("refusal") or ""
                         content = re.sub(r'<think>.*?</think>', '', raw_content, flags=re.DOTALL).strip()
-                        if content:
-                            self.last_usage = {"model": data.get("model") or payload["model"],
-                                               "tokens": (data.get("usage") or {}).get("total_tokens")}
-                            return content
-                    raise RuntimeError(f"Payload de resposta sem 'content' válido retornado pela API: {data}")
+                    if not content:
+                        raise RuntimeError("Payload de resposta sem conteúdo final válido")
+                # O fechamento assíncrono do transporte pode intercalar chamadas do mesmo cliente.
+                self.last_usage = _openrouter_usage(data, payload["model"])
+                return content
             except Exception as e:
-                if attempt == 0 and fallback_model and fallback_model != payload.get("model"):
+                if require_model and isinstance(e, RuntimeError):
+                    raise
+                if attempt < 2 and fallback_model and fallback_model != payload.get("model"):
                     payload["model"] = fallback_model
                     await asyncio.sleep(1.0)
                     continue
@@ -192,12 +288,12 @@ class LlmClient:
         self,
         model: str,
         prompt: str,
-        system_prompt: Optional[str],
+        system_prompt: str | None,
         temperature: float,
-        max_tokens: Optional[int] = None,
+        max_tokens: int | None = None,
     ) -> str:
         target_model = (config.gemini_model or model) if "/" in model else model
-        gen_config: Dict[str, Any] = {
+        gen_config: dict[str, Any] = {
             "temperature": temperature,
         }
         if max_tokens is not None and max_tokens > 0:
@@ -207,43 +303,42 @@ class LlmClient:
             gen_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
 
         contents = [{"role": "user", "parts": [{"text": prompt}]}]
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "contents": contents,
             "generationConfig": gen_config,
         }
         if system_prompt:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
-        chaves_gemini = [self.api_key] if self.api_key else []
-        if self._explicit_api_key is None:
-            for k in config.all_gemini_keys():
-                if k not in chaves_gemini:
-                    chaves_gemini.append(k)
-
-        endpoint = f"{self.base_url}/models/{target_model}:generateContent"
+        chaves_gemini = ([self._explicit_api_key] if self._explicit_api_key is not None
+                         else config.all_gemini_keys())
+        base = self.base_url if self.provider == "gemini" else config.gemini_base_url.rstrip("/")
+        endpoint = f"{base}/models/{target_model}:generateContent"
+        headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
         last_error: Exception | None = None
         for chave in chaves_gemini:
             for attempt in range(2):
                 try:
                     async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                        response = await client.post(endpoint, params={"key": chave}, json=payload, headers=self.headers)
+                        response = await client.post(endpoint, json=payload, headers={**headers, "x-goog-api-key": chave})
                         if response.is_error:
-                            detail = response.text[:500]
-                            err = RuntimeError(f"HTTP {response.status_code} do Gemini: {detail}")
+                            err = RuntimeError(f"HTTP {response.status_code} do Gemini")
                             if response.status_code in (401, 403, 429):
                                 last_error = err
                                 break
                             raise err
                         data = response.json()
                         candidates = data.get("candidates", [])
+                        if candidates and candidates[0].get("finishReason") == "MAX_TOKENS":
+                            raise RuntimeError("Resposta interrompida pelo limite de tokens")
                         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-                        content = "".join(part.get("text", "") for part in parts).strip()
+                        content = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
                         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
                         if content:
                             self.last_usage = {"model": data.get("modelVersion") or target_model,
                                                "tokens": (data.get("usageMetadata") or {}).get("totalTokenCount")}
                             return content
-                        raise RuntimeError(f"Payload Gemini sem texto válido: {data}")
+                        raise RuntimeError("Payload Gemini sem texto válido")
                 except Exception as exc:
                     last_error = exc
                     if attempt == 0:
@@ -251,7 +346,7 @@ class LlmClient:
 
         openrouter_key = config.openrouter_api_key
         if openrouter_key:
-            messages: List[Dict[str, str]] = []
+            messages: list[dict[str, str]] = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": prompt})

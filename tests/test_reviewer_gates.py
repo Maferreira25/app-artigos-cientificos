@@ -1,13 +1,15 @@
 import pytest
-from src.schemas import (
-    GateAvaliadoEnum,
-    StatusDecisaoEnum,
-    DocumentoAcademicoState,
-    PrecedenteJudicialSchema,
-    ParecerRevisaoGeralSchema,
-    ScoresPorCriterioSchema
-)
+
 from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
+from src.schemas import (
+    DocumentoAcademicoState,
+    GateAvaliadoEnum,
+    ParecerRevisaoGeralSchema,
+    PrecedenteJudicialSchema,
+    ScoresPorCriterioSchema,
+    StatusDecisaoEnum,
+)
+
 
 @pytest.fixture
 def reviewer():

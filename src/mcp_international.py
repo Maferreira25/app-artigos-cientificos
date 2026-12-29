@@ -1,7 +1,9 @@
-import json
+from typing import Any
+
 import httpx
-from typing import Optional, Dict, Any, List
+
 from src.config import config
+
 
 class InternationalLegalMcpClient:
     """
@@ -9,7 +11,7 @@ class InternationalLegalMcpClient:
     Alocado para os Gates 2 (Revisão Bibliográfica) e 4 (Redação Dialética) em temas de Direitos Humanos e Comparado.
     """
 
-    CASOS_CORTE_IDH: Dict[str, Dict[str, str]] = {
+    CASOS_CORTE_IDH: dict[str, dict[str, str]] = {
         "marcia_barbosa": {
             "caso": "Caso Márcia Barbosa de Souza e Outras vs. Brasil (2021)",
             "resumo": (
@@ -33,10 +35,10 @@ class InternationalLegalMcpClient:
 
     def __init__(
         self,
-        mcp_url: Optional[str] = None,
-        bearer_token: Optional[str] = None,
+        mcp_url: str | None = None,
+        bearer_token: str | None = None,
         timeout: float = 10.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None
+        transport: httpx.AsyncBaseTransport | None = None
     ):
         self.mcp_url = mcp_url or config.mcp_international_url
         self.bearer_token = bearer_token or config.mcp_bearer_token
@@ -51,7 +53,7 @@ class InternationalLegalMcpClient:
         if self.bearer_token:
             self.headers["Authorization"] = f"Bearer {self.bearer_token}"
 
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Executa ferramenta no servidor de Direito Internacional / Comparado."""
         if not self.endpoint:
             raise RuntimeError("Servidor International-MCP não configurado.")
@@ -68,7 +70,7 @@ class InternationalLegalMcpClient:
             resp.raise_for_status()
             data = resp.json()
 
-        if "error" in data and data["error"]:
+        if data.get("error"):
             raise RuntimeError(f"Erro International-MCP: {data['error'].get('message')}")
 
         result = data.get("result", {})

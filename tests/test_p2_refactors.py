@@ -1,10 +1,11 @@
-import pytest
 import httpx
+import pytest
+
+from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.domain_fallbacks import (
     obter_precedentes_fallback_por_tema,
     obter_referencias_base_por_tema,
 )
-from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.llm import LlmClient
 from src.mcp_client import JurisprudenciaMcpClient
 from src.orchestrator import AcademicPipelineOrchestrator

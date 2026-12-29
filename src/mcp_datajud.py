@@ -1,7 +1,10 @@
 import json
+from typing import Any
+
 import httpx
-from typing import Optional, Dict, Any, List
+
 from src.config import config
+
 
 class DataJudMcpClient:
     """
@@ -11,10 +14,10 @@ class DataJudMcpClient:
 
     def __init__(
         self,
-        mcp_url: Optional[str] = None,
-        bearer_token: Optional[str] = None,
+        mcp_url: str | None = None,
+        bearer_token: str | None = None,
         timeout: float = 10.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None
+        transport: httpx.AsyncBaseTransport | None = None
     ):
         self.mcp_url = mcp_url or config.mcp_datajud_url
         self.bearer_token = bearer_token or config.mcp_bearer_token
@@ -29,7 +32,7 @@ class DataJudMcpClient:
         if self.bearer_token:
             self.headers["Authorization"] = f"Bearer {self.bearer_token}"
 
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Executa ferramenta no servidor DataJud MCP."""
         if not self.endpoint:
             raise RuntimeError("Servidor DataJud-MCP não configurado.")
@@ -46,14 +49,14 @@ class DataJudMcpClient:
             resp.raise_for_status()
             data = resp.json()
 
-        if "error" in data and data["error"]:
+        if data.get("error"):
             raise RuntimeError(f"Erro DataJud-MCP: {data['error'].get('message')}")
 
         result = data.get("result", {})
         contents = result.get("content", [])
         return "\n".join(c.get("text", "") for c in contents if c.get("type") == "text")
 
-    async def consultar_volumetria_datajud(self, tribunal: str, assunto: str) -> Dict[str, Any]:
+    async def consultar_volumetria_datajud(self, tribunal: str, assunto: str) -> dict[str, Any]:
         """Consulta indicadores quantitativos de distribuição processual na base unificada do CNJ."""
         if self.endpoint:
             try:

@@ -1,22 +1,27 @@
 import logging
-from typing import Dict, Any, Optional, Callable, Awaitable
-from src.config import model_for
-from src.schemas import (
-    DocumentoAcademicoState,
-    GateAvaliadoEnum,
-    ParecerRevisaoGeralSchema,
-    TipoDocumentoEnum,
-)
-from src.mcp_client import JurisprudenciaMcpClient
-from src.mcp_hub import AcademicMcpHub
-from src.rag_store import RagStore
-from src.llm import LlmClient
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal
+
 from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
+from src.agents.defense_validator_agent import DefenseValidatorAgent
 from src.agents.epistemic_agent import EpistemicAgent
 from src.agents.literature_review_agent import LiteratureReviewAgent
 from src.agents.methodology_agent import MethodologyAgent
 from src.agents.sectional_writer_agent import SectionalWriterAgent
-from src.agents.defense_validator_agent import DefenseValidatorAgent
+from src.config import model_for
+from src.llm import LlmClient
+from src.mcp_client import JurisprudenciaMcpClient
+from src.mcp_hub import AcademicMcpHub
+from src.planalto_client import PlanaltoLegislationClient
+from src.rag_store import RagStore
+from src.schemas import (
+    DocumentoAcademicoState,
+    GateAvaliadoEnum,
+    ParecerRevisaoGeralSchema,
+    ReferenciaUsuarioSchema,
+    TipoDocumentoEnum,
+)
+from src.scientific_integrity import manuscrito, versao_cientifica
 from src.web_researcher import AcademicWebResearcher
 
 logger = logging.getLogger(__name__)
@@ -27,12 +32,12 @@ class AcademicPipelineOrchestrator:
 
     def __init__(
         self,
-        mcp_client: Optional[JurisprudenciaMcpClient] = None,
-        rag_store: Optional[RagStore] = None,
-        llm_client: Optional[LlmClient] = None,
+        mcp_client: JurisprudenciaMcpClient | None = None,
+        rag_store: RagStore | None = None,
+        llm_client: LlmClient | None = None,
         threshold: float = 85.0,
         max_gate_retries: int = 1,
-        mcp_hub: Optional[AcademicMcpHub] = None,
+        mcp_hub: AcademicMcpHub | None = None,
     ):
         if mcp_hub:
             self.mcp_hub = mcp_hub
@@ -92,11 +97,11 @@ class AcademicPipelineOrchestrator:
         model_name: str,
         fail_status: str,
         step_fn: Callable[[DocumentoAcademicoState, str], Awaitable[tuple[DocumentoAcademicoState, ParecerRevisaoGeralSchema]]],
-        notify_fn: Callable[[str, str, str, Optional[ParecerRevisaoGeralSchema]], None],
+        notify_fn: Callable[[str, str, str, ParecerRevisaoGeralSchema | None], None],
     ) -> tuple[DocumentoAcademicoState, bool]:
         """Executa um Gate com até `max_gate_retries` tentativas guiadas pelas diretrizes do Revisor."""
         diretrizes_texto = ""
-        parecer: Optional[ParecerRevisaoGeralSchema] = None
+        parecer: ParecerRevisaoGeralSchema | None = None
 
         for tentativa in range(self.max_gate_retries + 1):
             suffix = f" (Refatoração #{tentativa})" if tentativa > 0 else ""
@@ -105,7 +110,9 @@ class AcademicPipelineOrchestrator:
             notify_fn(gate_enum.value, "RUNNING", msg, None)
             state.gate_atual = gate_enum
 
+            state.orientacao_revisao = diretrizes_texto
             state, parecer = await step_fn(state, diretrizes_texto)
+            state.historico_pareceres.append(parecer)
             state.pareceres_gates[gate_enum.value] = parecer
 
             if parecer.autorizacao_avanco:
@@ -135,11 +142,13 @@ class AcademicPipelineOrchestrator:
         self,
         titulo: str,
         tema: str,
-        progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+        progress_callback: Callable[[dict[str, Any]], None] | None = None,
         tipo_documento: TipoDocumentoEnum = TipoDocumentoEnum.ARTIGO_CIENTIFICO,
         idioma: str = "pt",
         max_refinement_cycles: int = 3,
-        book_id: Optional[str] = None,
+        book_id: str | None = None,
+        metodo: Literal["automatico", "documental", "jurimetria"] = "automatico",
+        referencias_usuario: list[ReferenciaUsuarioSchema] | None = None,
     ) -> DocumentoAcademicoState:
         """Executa a máquina de estados completa com supervisão passo a passo e melhoria incremental."""
         idioma_norm = "es" if str(idioma).lower() == "es" else "pt"
@@ -148,12 +157,14 @@ class AcademicPipelineOrchestrator:
             tema=tema,
             tipo_documento=tipo_documento,
             idioma=idioma_norm,
+            metodo_solicitado=metodo,
             livro_indicado_id=(book_id.strip() if book_id and book_id.strip() else None),
+            referencias_usuario=list(referencias_usuario or []),
         )
 
-        def _notify(gate: str, status: str, message: str, parecer: Optional[ParecerRevisaoGeralSchema] = None):
+        def _notify(gate: str, status: str, message: str, parecer: ParecerRevisaoGeralSchema | None = None):
             if progress_callback:
-                payload: Dict[str, Any] = {
+                payload: dict[str, Any] = {
                     "gate": gate,
                     "status": status,
                     "message": message,
@@ -185,7 +196,25 @@ class AcademicPipelineOrchestrator:
         async def _gate_5(s: DocumentoAcademicoState, diretrizes: str):
             if diretrizes:
                 s = await self.writer_agent.revisar_conforme_banca(s, diretrizes)
-            erros_citacao, _parecer_banca = await self.defense_agent.submeter_a_banca_sintetica(s)
+            texto = manuscrito(s)
+            # A matriz também pode usar lei que não aparece numerada no corpo.
+            texto += "\n" + "\n".join(v.get("referencia", "") for v in s.matriz_evidencias
+                                      if v.get("fonte", "").startswith("L"))
+            citadas = PlanaltoLegislationClient.extrair_leis_mencionadas(texto)
+            erros_normas = []
+            if citadas:
+                try:
+                    s.normas_planalto = await self.lit_review_agent.planalto_client.resolver_normas_citadas(
+                        texto, s.normas_planalto
+                    )
+                except Exception:
+                    erros_normas.append("JUR-01 Consulta ao Planalto indisponível. Repetir a conferência.")
+                recuperadas = {n.numero for n in s.normas_planalto
+                               if n.fonte != "planalto_cache" and n.url and (n.ementa or n.artigos_chave)}
+                erros_normas.extend(f"JUR-01 Lei {num}/{ano} sem texto oficial conferido."
+                                    for num, ano in citadas if f"{num}/{ano}" not in recuperadas)
+            erros_citacao, s.parecer_banca = await self.defense_agent.submeter_a_banca_sintetica(s)
+            erros_citacao.extend(erros_normas)
             return s, self.reviewer.avaliar_gate_5_citacoes_banca(s, audit_erros=erros_citacao)
 
         gates = [
@@ -208,6 +237,7 @@ class AcademicPipelineOrchestrator:
         _notify(GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value, "RUNNING", msg_g6)
         parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)
         state.pareceres_gates[GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value] = parecer_g6
+        state.historico_pareceres.append(parecer_g6)
 
         # Ciclo de melhoria incremental (máximo 3 ciclos) caso score < threshold (85.0)
         limite_ciclos = max(0, min(3, max_refinement_cycles))
@@ -229,6 +259,7 @@ class AcademicPipelineOrchestrator:
                     return state
 
             parecer_g6 = self.reviewer.avaliar_gate_6_homologacao_final(state)
+            state.historico_pareceres.append(parecer_g6)
             state.pareceres_gates[GateAvaliadoEnum.GATE_6_HOMOLOGACAO_FINAL.value] = parecer_g6
 
         _notify(
@@ -242,6 +273,7 @@ class AcademicPipelineOrchestrator:
             state.refatoracao_pendente = True
             return state
 
+        state.versao_avaliada = versao_cientifica(state)
         state.status_geral = "HOMOLOGADO_SUCESSO"
         state.refatoracao_pendente = False
         return state

@@ -1,19 +1,21 @@
-import httpx
 import json
 import re
-from typing import Optional, Dict, Any, List
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+
 
 class JurisprudenciaMcpClient:
     """Cliente assíncrono padrão MCP (Model Context Protocol) para pesquisa jurídica."""
     
     def __init__(
         self,
-        mcp_url: Optional[str] = None,
-        bearer_token: Optional[str] = None,
-        builder_token: Optional[str] = None,
+        mcp_url: str | None = None,
+        bearer_token: str | None = None,
+        builder_token: str | None = None,
         timeout: float = 120.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None
+        transport: httpx.AsyncBaseTransport | None = None
     ):
         if mcp_url is None:
             from src.config import config
@@ -42,7 +44,7 @@ class JurisprudenciaMcpClient:
         if builder_token:
             self.headers["X-Builder-Token"] = builder_token
 
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Executa ferramenta remota via JSON-RPC 2.0 com fallback automático resiliente."""
         # Se for a URL de exemplo placeholder, acionar fallback imediatamente
         if "seu-dominio" in self.endpoint:
@@ -70,7 +72,7 @@ class JurisprudenciaMcpClient:
             data = self._parse_mcp_response(response)
 
         # Tratamento de erro JSON-RPC e fallback automático
-        if "error" in data and data["error"]:
+        if data.get("error"):
             err = data["error"]
             err_code = err.get("code")
             err_msg = err.get("message", "Erro MCP")
@@ -104,7 +106,7 @@ class JurisprudenciaMcpClient:
         parts = urlsplit(self.endpoint)
         return parts.netloc.lower() == "api.mcp.ai" and not self._is_mcp_ai_rest_endpoint()
 
-    def _map_mcp_ai_tool(self, tool_name: str, arguments: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
+    def _map_mcp_ai_tool(self, tool_name: str, arguments: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         """Mapeia nomes legados de ferramentas para os nomes nativos do servidor mcp.ai."""
         if not self._is_mcp_ai_protocol_endpoint():
             return tool_name, arguments
@@ -127,7 +129,7 @@ class JurisprudenciaMcpClient:
             "comparar_teses_juridicas",
             "buscar_citacoes_dispositivo",
         }:
-            mapped: Dict[str, Any] = {"termo": str(termo or "")}
+            mapped: dict[str, Any] = {"termo": str(termo or "")}
             tribunal = arguments.get("tribunal") or arguments.get("tribunais")
             if tribunal:
                 mapped["tribunais"] = tribunal if isinstance(tribunal, list) else [tribunal]
@@ -135,7 +137,7 @@ class JurisprudenciaMcpClient:
         return tool_name, arguments
 
     @staticmethod
-    def _parse_mcp_response(response: httpx.Response) -> Dict[str, Any]:
+    def _parse_mcp_response(response: httpx.Response) -> dict[str, Any]:
         """Decodifica resposta JSON padrão ou Streamable HTTP (text/event-stream)."""
         content_type = response.headers.get("content-type", "").lower()
         if "text/event-stream" in content_type or response.text.lstrip().startswith("event:"):
@@ -150,13 +152,13 @@ class JurisprudenciaMcpClient:
     def _redact_error_detail(detail: str) -> str:
         return re.sub(r"(sk_live_)[A-Za-z0-9_-]+", r"\1[REDACTED]", detail)
 
-    async def _call_mcp_ai_rest(self, arguments: Dict[str, Any]) -> str:
+    async def _call_mcp_ai_rest(self, arguments: dict[str, Any]) -> str:
         """Consulta o endpoint REST documentado do MCP.ai Jurisprudência."""
         termo = arguments.get("query") or arguments.get("tema") or arguments.get("tese") or arguments.get("norma")
         if not termo:
             raise ValueError("A consulta MCP.ai exige um termo de pesquisa.")
 
-        payload: Dict[str, Any] = {"termo": str(termo), "max": int(arguments.get("max", 10))}
+        payload: dict[str, Any] = {"termo": str(termo), "max": int(arguments.get("max", 10))}
         tribunal = arguments.get("tribunal") or arguments.get("tribunais")
         if tribunal:
             payload["tribunais"] = tribunal if isinstance(tribunal, list) else [tribunal]
@@ -191,9 +193,9 @@ class JurisprudenciaMcpClient:
         """Extrai distribuição quantitativa de decisões por órgão fracionário e relator."""
         return await self.call_tool("analisar_jurimetria", {"tema": tema, "tribunal": tribunal, "max_wait_seconds": 60})
 
-    async def pesquisar_ementas(self, query: str, tribunal: Optional[str] = None) -> str:
+    async def pesquisar_ementas(self, query: str, tribunal: str | None = None) -> str:
         """Busca ementas e fundamentações oficiais de julgados."""
-        args: Dict[str, Any] = {"query": query}
+        args: dict[str, Any] = {"query": query}
         if tribunal:
             args["tribunal"] = tribunal
         return await self.call_tool("pesquisar_jurisprudencia", args)

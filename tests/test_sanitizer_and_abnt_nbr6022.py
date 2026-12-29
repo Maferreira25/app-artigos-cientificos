@@ -1,24 +1,16 @@
-import pytest
-from pathlib import Path
+from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
+from src.exporter import AcademicExporter
 from src.sanitizer import (
-    sanitizar_texto_academico,
-    verificar_vazamentos,
+    aplicar_filtro_estilo_humano_academico,
     calcular_proporcao_bullets,
     converter_dados_jurimetria_em_prosa,
     normalizar_citacoes_nbr10520_2023,
-    aplicar_filtro_estilo_humano_academico,
-    verificar_conformidade_citacoes_nbr10520,
+    sanitizar_texto_academico,
     verificar_cliches_ia,
+    verificar_conformidade_citacoes_nbr10520,
+    verificar_vazamentos,
 )
-from src.schemas import (
-    DocumentoAcademicoState,
-    TipoDocumentoEnum,
-    PrecedenteJudicialSchema,
-    GateAvaliadoEnum
-)
-from src.agents.chief_academic_reviewer import ChiefAcademicReviewer
-from src.agents.sectional_writer_agent import SectionalWriterAgent
-from src.exporter import AcademicExporter
+from src.schemas import DocumentoAcademicoState, TipoDocumentoEnum
 
 
 def test_sanitizador_expurga_logs_mcp_e_comandos_de_prompt():
@@ -181,7 +173,7 @@ def test_exporter_higieniza_pontuacao_de_palavras_chave(tmp_path):
     conteudo = md_path.read_text(encoding="utf-8")
 
     # Verifica que não há duplicação de pontos ".. "
-    assert "Precedentes Judiciais. Segurança Jurídica. STJ." in conteudo
+    assert "Precedentes Judiciais; Segurança Jurídica; STJ." in conteudo
     assert ".." not in conteudo
     # Verifica que a conclusão explícita foi incluída mesmo sem estar previamente em capitulos
     assert "# 4. Considerações Finais" in conteudo

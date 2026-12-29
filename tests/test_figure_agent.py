@@ -1,7 +1,7 @@
 import pytest
 
-from src.figure_agent import FigureAgent
 from src.exporter import AcademicExporter
+from src.figure_agent import FigureAgent
 from src.importer import AcademicPaperImporter
 from src.schemas import DocumentoAcademicoState, FigurePlanSchema
 

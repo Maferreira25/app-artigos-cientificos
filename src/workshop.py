@@ -7,17 +7,26 @@ import secrets
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StringConstraints
-from typing import Annotated
 
 from src.config import config
 from src.model_selection import use_model_preferences
-from src.workshop_analysis import analyze
 from src.web_history import resolver_caminho_seguro_output
+from src.workshop_analysis import analyze
 
 router = APIRouter()
 COOKIE = "oficina_acesso"

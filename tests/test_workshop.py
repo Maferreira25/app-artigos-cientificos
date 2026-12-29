@@ -1,12 +1,13 @@
+import json
+import os
+
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
 from src.config import config
-from src.web import app
 from src.llm import LlmClient
-import json
-import os
+from src.web import app
 
 
 @pytest.fixture

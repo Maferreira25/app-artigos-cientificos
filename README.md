@@ -9,7 +9,7 @@ Desenvolvido segundo a metodologia **Spec-Driven Development (SDD)** do **GitHub
 ## 🏛️ Princípios Arquiteturais e Governança
 
 1. **Supervisão Contínua (Supervisor Pattern):** O `chief_academic_reviewer` avalia cada avanço através de 6 Quality Gates com pontuação contínua (`0.0–100.0`) e nota de corte mínima de **85.0/100** (com até 3 ciclos de melhoria incremental quando abaixo de 85.0), incluindo travas estritas contra inversão de capítulos, proporção de bullets (>15%) e vazamentos de depuração.
-2. **Zero Alucinação & Acervo Remoto:** Conexão direta com ferramentas MCP via JSON-RPC 2.0, armazenamento RAG remoto em **Supabase Storage + Qdrant Cloud** (sem banco local) e sanitização determinística para expurgo de logs de APIs, comandos de prompt e ementas brutas coladas.
+2. **Zero Alucinação & Acervo Remoto:** Conexão direta com ferramentas MCP via JSON-RPC 2.0, armazenamento RAG remoto em **Supabase Storage + Qdrant Cloud** e sanitização determinística para expurgo de logs de APIs, comandos de prompt e ementas brutas coladas.
 3. **Densidade Dialética & Suporte Bilíngue (PT/ES):** Confrontação de correntes doutrinárias, *overruling*, *distinguishing* e síntese orgânica de precedentes vinculantes em Português (`pt`) ou Espanhol (`es`), com tradução integrada (`POST /api/translate`).
 4. **Conformidade ABNT & Persistência Local Portátil:** Ordenação canônica (Seção 1 Introdução $\rightarrow$ Seção 2 Marco Teórico $\rightarrow$ Seção 3 Desenvolvimento $\rightarrow$ Seção 4 Considerações Finais), exportação em Markdown, DOCX e PDF nativo, e histórico de jobs persistido em SQLite local (últimos 50 registros).
 
@@ -72,11 +72,57 @@ O lote é agendado sequencialmente pelo mecanismo local de tarefas em segundo pl
 
 Cada lote possui um job-pai persistido em SQLite (`mode=BATCH`), associado aos jobs filhos por `parent_job_id`. O job-pai não é retomado diretamente; a recuperação deve ser feita nos itens filhos falhos.
 
+### Banca independente no OpenRouter
+
+Em **Configurações do sistema → Modelos usados nas etapas**, escolha **Banca**, **Contraparecerista** e **Árbitro de divergências** de três desenvolvedores distintos e clique em **Salvar modelos**. Para voltar ao modo anterior, marque **Desativado** nos dois últimos papéis e salve. Um perfil aplicado à geração pode substituir o modelo da banca. O sistema confere a combinação efetiva antes de enviar o manuscrito.
+
+Para a linha de comando, estas variáveis configuram os mesmos papéis no processo atual. O exemplo envolve chamadas pagas.
+
+```powershell
+$env:LLM_PROVIDER = "openrouter"
+$env:MODEL_DEFENSE = "openai/gpt-6.3-astra"
+$env:MODEL_COUNTER_REVIEW = "anthropic/claude-opus-5.5"
+$env:MODEL_ARBITER = "google/gemini-3.5-flash"
+```
+
+Sem os dois papéis opcionais, a análise anterior continua disponível. A banca independente compara os prefixos dos IDs dos desenvolvedores e exige confirmação do modelo pelo OpenRouter. Não há troca automática de modelo nessa avaliação. Isso isola as chamadas, sem garantir independência estatística dos pareceres.
+
+O contraparecerista recebe objeções materiais, parágrafos, método e evidências. O árbitro só recebe os pontos em disputa, sem os votos e justificativas do contraparecer. As chamadas adicionais são agrupadas em até oito objeções por lote. O parecer registra as duas análises. Falta de resposta válida, decisões inconclusivas, erros locais e bloqueios jurídicos permanecem impeditivos. Uma divergência jurídica contestada exige conferência antes de alterar o texto.
+
+### Cache da banca com GPT-6.3 Astra e GPT-6.2 Astra
+
+O OpenRouter recebe um [marcador de cache explícito](https://openrouter.ai/docs/guides/best-practices/prompt-caching) no fim do contexto comum. A revisão das seções reutiliza método, plano e matriz. Quando a banca divide o manuscrito em lotes, o trecho comum inclui instruções e fontes. Cada chamada recebe separadamente os parágrafos, as orientações de correção e os vínculos específicos do lote. Cada parecer é gerado de novo.
+
+A primeira avaliação termina antes de as demais seguirem em paralelo. Não há chamada extra para preparar o cache. O sistema usa a duração padrão de 30 minutos e desativa a gravação em chamadas desses modelos sem trecho identificado para reutilização. A [política da OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching) exige ao menos 1.024 tokens no prefixo. Mudanças de contexto, esquema de resposta ou provedor podem impedir a leitura. A gravação custa mais que a entrada comum e só compensa se houver reutilização suficiente.
+
+Nos logs da execução, confira os tokens lidos do cache em relação à entrada, os tokens gravados e o custo em dólares de cada resposta bem-sucedida, quando informados. A ausência da métrica indica que o valor é desconhecido. Para conferir o total faturado, inclusive tentativas interrompidas, consulte a [atividade do OpenRouter](https://openrouter.ai/activity).
+
+### Pesquisa no Nexus Juris
+
+Na instalação que utiliza o PostgreSQL do Nexus, execute no ambiente virtual do aplicativo
+
+~~~powershell
+python -m pip install "psycopg2-binary>=2.9.10,<3"
+~~~
+
+Defina no arquivo local de configuração do aplicativo a variável `NEXUS_JURIS_ENV` com o caminho absoluto do arquivo de ambiente do Nexus. Exemplo para Windows
+
+~~~dotenv
+NEXUS_JURIS_ENV=D:\Web Scraping\Nexus-Juris-Web-Scraping\.env
+~~~
+
+O conector consulta apenas a variável DATABASE_URL desse arquivo, sem importar as outras configurações para o processo. Use uma conta com permissão de leitura. Reinicie os processos do aplicativo depois da configuração. Para desativar a conexão, remova a variável e reinicie.
+
+Na geração e na revisão, a pesquisa textual consulta os registros globais ativos de TJGO, STJ e STF em public.jurisprudence no Supabase. O ranking é lexical. A consulta usa uma transação de leitura por pesquisa. Sem resultado utilizável ou em caso de falha, o sistema tenta a busca vetorial e o acervo Markdown. A configuração explícita de um diretório local em RagStore mantém a busca nesse diretório. As consultas especializadas do MCP permanecem independentes.
+
+O parecer identifica o registro do Nexus e distingue tese cadastrada de recorte de ementa. Os trechos selecionados participam dos prompts de redação e revisão enviados ao provedor de texto configurado. A busca isolada no Nexus dispensa modelos de linguagem. Confira os julgados no inteiro teor antes de publicação.
+
 ### Integrações reais e auditoria de acessibilidade
 
 Os testes contra serviços externos são opt-in para evitar custos e efeitos colaterais:
 
 ```bash
+$env:RUN_REAL_NEXUS_INTEGRATION="1"    # pesquisa de jurisprudência em modo leitura
 $env:RUN_REAL_RAG_INTEGRATION="1"      # leitura Supabase + consulta Qdrant
 $env:RUN_REAL_MCP_INTEGRATION="1"      # consulta MCP
 $env:RUN_REAL_LLM_INTEGRATION="1"      # chamada do provedor configurado (Gemini ou OpenRouter)

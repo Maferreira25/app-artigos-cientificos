@@ -2,7 +2,6 @@ import os
 import tempfile
 from html import escape
 from pathlib import Path
-from typing import List
 
 from src.schemas import DocumentoAcademicoState, FigureArtifactSchema, FigurePlanSchema
 

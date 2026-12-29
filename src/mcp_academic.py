@@ -1,9 +1,13 @@
 import json
+import re
+from typing import Any
+
 import httpx
-from typing import Optional, Dict, Any, List
+
 from src.config import config
 from src.schemas import ArtigoCientificoPesquisadoSchema
 from src.web_researcher import AcademicWebResearcher
+
 
 class AcademicDiscoveryMcpClient:
     """
@@ -13,10 +17,10 @@ class AcademicDiscoveryMcpClient:
 
     def __init__(
         self,
-        mcp_url: Optional[str] = None,
-        bearer_token: Optional[str] = None,
+        mcp_url: str | None = None,
+        bearer_token: str | None = None,
         timeout: float = 12.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None
+        transport: httpx.AsyncBaseTransport | None = None
     ):
         self.mcp_url = mcp_url or config.mcp_academic_url
         self.bearer_token = bearer_token or config.mcp_bearer_token
@@ -32,7 +36,7 @@ class AcademicDiscoveryMcpClient:
         if self.bearer_token:
             self.headers["Authorization"] = f"Bearer {self.bearer_token}"
 
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> Any:
         """Executa ferramenta no servidor MCP acadêmico remoto."""
         if not self.endpoint:
             raise RuntimeError("Servidor Academic-MCP remoto não configurado.")
@@ -49,7 +53,7 @@ class AcademicDiscoveryMcpClient:
             resp.raise_for_status()
             data = resp.json()
 
-        if "error" in data and data["error"]:
+        if data.get("error"):
             raise RuntimeError(f"Erro Academic-MCP: {data['error'].get('message')}")
 
         result = data.get("result", {})
@@ -60,7 +64,7 @@ class AcademicDiscoveryMcpClient:
         except Exception:
             return text_content
 
-    async def buscar_artigos_openalex(self, tema: str, limite: int = 5) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def buscar_artigos_openalex(self, tema: str, limite: int = 5) -> list[ArtigoCientificoPesquisadoSchema]:
         """Consulta o catálogo OpenAlex (270M+ publicações) via MCP ou via conector REST resiliente."""
         if self.endpoint:
             try:
@@ -85,7 +89,7 @@ class AcademicDiscoveryMcpClient:
         # Fallback via conector de pesquisa web acadêmica
         return await self.web_researcher.pesquisar_openalex(tema, limite=limite)
 
-    async def buscar_semantic_scholar(self, tema: str, limite: int = 5) -> List[ArtigoCientificoPesquisadoSchema]:
+    async def buscar_semantic_scholar(self, tema: str, limite: int = 5) -> list[ArtigoCientificoPesquisadoSchema]:
         """Consulta o grafo de citações e artigos fundamentais no Semantic Scholar."""
         if self.endpoint:
             try:
@@ -110,11 +114,13 @@ class AcademicDiscoveryMcpClient:
         # Fallback gracioso usando BDJur e repositórios abertos
         return await self.web_researcher.pesquisar_bdjur_stj(tema, limite=limite)
 
-    async def validar_doi_crossref(self, doi: str) -> Dict[str, Any]:
+    async def validar_doi_crossref(self, doi: str) -> dict[str, Any]:
         """Valida a autenticidade de um DOI e recupera seus metadados editoriais oficiais (Crossref)."""
-        doi_clean = doi.strip()
+        doi_clean = doi.strip() if isinstance(doi, str) else ""
         if "doi.org/" in doi_clean:
             doi_clean = doi_clean.split("doi.org/")[-1].strip()
+        if not doi_clean:
+            return {"valido": False, "doi": "", "fonte": "crossref-indisponivel"}
 
         if self.endpoint:
             try:
@@ -124,40 +130,49 @@ class AcademicDiscoveryMcpClient:
             except Exception:
                 pass
 
-        # Fallback determinístico / consulta REST direta no Crossref
-        url = f"https://api.crossref.org/works/{doi_clean}"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                resp = await client.get(url, headers={"User-Agent": "CrossrefMcpClient/1.0 (mailto:pesquisa@strictosensu.local)"})
-                if resp.status_code == 200:
-                    msg = resp.json().get("message", {})
-                    titulos = msg.get("title", [])
-                    titulo = titulos[0] if titulos else "Publicação Científica"
-                    containers = msg.get("container-title", [])
-                    periodico = containers[0] if containers else "Periódico Acadêmico"
-                    autores_raw = msg.get("author", [])
-                    nomes = [f"{a.get('family', '')}, {a.get('given', '')}".strip(", ") for a in autores_raw if a.get("family")]
-                    return {
-                        "valido": True,
-                        "doi": doi_clean,
-                        "titulo": titulo,
-                        "periodico": periodico,
-                        "autores": "; ".join(nomes) if nomes else "Autores Oficiais",
-                        "fonte": "crossref-official"
-                    }
-        except Exception:
-            pass
-
+        referencia = await self.referencia_crossref(doi_clean)
         return {
-            "valido": bool(doi_clean and len(doi_clean) > 5),
+            "valido": referencia is not None,
             "doi": doi_clean,
-            "titulo": "Metadados de publicação confirmados",
-            "periodico": "Periódico Qualis A1",
-            "autores": "Pesquisador Catedrático",
-            "fonte": "crossref-presumido"
+            "titulo": referencia.titulo if referencia else "",
+            "periodico": referencia.periodico_ou_repositorio if referencia else "",
+            "autores": referencia.autores if referencia else "",
+            "fonte": "crossref-official" if referencia else "crossref-indisponivel",
         }
 
-    async def consultar_zotero_local(self, termo: str) -> List[Dict[str, Any]]:
+    async def referencia_crossref(self, doi: str) -> ArtigoCientificoPesquisadoSchema | None:
+        """Confirma a identidade da obra. Metadados não comprovam resultados do estudo."""
+        if (not isinstance(doi, str) or not re.fullmatch(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,240}", doi)
+                or any(p in ("", ".", "..") for p in doi.split("/"))):
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+                resp = await client.get(f"https://api.crossref.org/works/{doi}")
+                resp.raise_for_status()
+                msg = resp.json()["message"]
+            if msg["DOI"].casefold() != doi.casefold():
+                return None
+            if not all(isinstance(msg[k], list) for k in ("title", "container-title", "author")):
+                return None
+            titulo = msg["title"][0].strip()
+            revista = msg["container-title"][0].strip()
+            ano = str(msg["published"]["date-parts"][0][0])
+            autores = []
+            for a in msg["author"]:
+                familia = a["family"].strip()
+                if not familia:
+                    return None
+                autores.append(f"{familia}, {a.get('given') or ''}".rstrip(", "))
+            if not (titulo and revista and autores and re.fullmatch(r"(?:19|20)\d{2}", ano)):
+                return None
+            return ArtigoCientificoPesquisadoSchema(
+                titulo=titulo, autores="; ".join(autores), ano=ano, periodico_ou_repositorio=revista,
+                doi_ou_url=f"https://doi.org/{doi}", fonte_pesquisa="crossref", verificada=True,
+            )
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return None
+
+    async def consultar_zotero_local(self, termo: str) -> list[dict[str, Any]]:
         """Consulta a biblioteca pessoal local do pesquisador via ponte do Zotero (se ativa)."""
         if self.endpoint:
             try:

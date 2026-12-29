@@ -3,7 +3,8 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, Any, Tuple, Optional, List
+from typing import Any
+
 from src.schemas import DocumentoAcademicoState
 from src.utils.tex_env import resolver_ambiente_tex
 
@@ -19,7 +20,7 @@ class PdfExtractionError(ValueError):
         self.action = action
 
 
-def _detectar_numero_impresso(texto: str, page_label: str = "") -> Optional[str]:
+def _detectar_numero_impresso(texto: str, page_label: str = "") -> str | None:
     """Identifica eventual numeração impressa sem confundi-la com a página do arquivo."""
     label = (page_label or "").strip()
     if label and re.fullmatch(r"[ivxlcdmIVXLCDM]+|\d{1,5}", label):
@@ -59,9 +60,9 @@ class AcademicPaperImporter:
         except Exception as e:
             raise RuntimeError(f"Não foi possível extrair texto do arquivo .docx: {e}")
 
-    def extrair_paginas_pdf(self, pdf_source: Path | bytes) -> List[Dict[str, Any]]:
+    def extrair_paginas_pdf(self, pdf_source: Path | bytes) -> list[dict[str, Any]]:
         """Extrai texto página a página preservando página do arquivo e numeração impressa."""
-        raw_bytes: Optional[bytes] = None
+        raw_bytes: bytes | None = None
         if isinstance(pdf_source, (bytes, bytearray)):
             raw_bytes = bytes(pdf_source)
             if not raw_bytes.startswith(b"%PDF-"):
@@ -89,7 +90,7 @@ class AcademicPaperImporter:
                         code="pdf_empty",
                         action="Verifique o arquivo antes de reenviar.",
                     )
-                paginas: List[Dict[str, Any]] = []
+                paginas: list[dict[str, Any]] = []
                 for idx, page in enumerate(doc, start=1):
                     texto = (page.get_text("text") or "").strip()
                     label = ""
@@ -120,6 +121,7 @@ class AcademicPaperImporter:
         # 2. Fallback pypdf
         try:
             import io
+
             from pypdf import PdfReader
 
             reader = PdfReader(io.BytesIO(raw_bytes)) if raw_bytes is not None else PdfReader(str(pdf_source))
@@ -174,7 +176,7 @@ class AcademicPaperImporter:
             raise RuntimeError("Arquivo .odt sem corpo de texto válido.")
 
         ns_text = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
-        blocos: List[str] = []
+        blocos: list[str] = []
         for el in body.iter():
             if el.tag not in (f"{ns_text}h", f"{ns_text}p"):
                 continue
@@ -227,9 +229,57 @@ class AcademicPaperImporter:
         else:
             raise ValueError(f"Extensão não suportada: '{ext}'. Use .md, .txt, .docx, .odt ou .pdf.")
 
-    def parsear_para_estado(self, texto_markdown: str, titulo_fallback: Optional[str] = None) -> DocumentoAcademicoState:
+    @staticmethod
+    def separar_referencias(texto: str) -> tuple[str, str]:
+        """Separa a lista final sem enviar o corpo do artigo para consulta bibliográfica."""
+        titulo = re.search(
+            r"(?im)^[ \t]*(?:#{1,3}[ \t]+)?\**refer[eê]ncias(?: bibliogr[áa]ficas)?\**[ \t]*:?[ \t]*$",
+            texto,
+        )
+        if not titulo:
+            return texto, ""
+        referencias = re.split(r"(?m)^\[\^\d+\]:", texto[titulo.end():], maxsplit=1)[0]
+        return texto[:titulo.start()].rstrip(), referencias.strip()
+
+    @staticmethod
+    def _estrutura_artigo(texto: str) -> tuple[str, dict]:
+        """Reconhece os títulos numerados do Word mesmo sem estilos de cabeçalho."""
+        linhas = [linha.strip() for linha in texto.splitlines()]
+        titulos = [re.sub(r"^#{1,3}\s+", "", linha).strip("* ") for linha in linhas]
+        inicio = next((i for i, t in enumerate(titulos)
+                       if re.match(r"^1\.?\s+Introdu[çc][aã]o\b", t, re.IGNORECASE) and len(t) <= 200), None)
+        if inicio is None:
+            return texto, {}
+        campos = {}
+        for i, t in enumerate(titulos[:inicio]):
+            if re.fullmatch(r"Resumo", t, re.IGNORECASE):
+                campo = "resumo"
+            elif re.fullmatch(r"Abstract(?::.*)?", t, re.IGNORECASE):
+                campo = "abstract"
+                if ":" in t:
+                    campos["titulo_en"] = t.split(":", 1)[1].strip()
+            else:
+                continue
+            partes = []
+            for j in range(i+1, inicio):
+                if re.match(r"^(?:Abstract\b|Resumo\b|Palavras[- ]chave\s*:|Keywords\s*:)", titulos[j], re.IGNORECASE):
+                    break
+                if linhas[j]:
+                    partes.append(linhas[j])
+            campos[campo] = " ".join(partes)
+        if not campos and not linhas[inicio].startswith("**"):
+            return texto, {}
+        for i in range(inicio, len(linhas)):
+            t = titulos[i]
+            if len(t) <= 200 and re.match(r"^\d{1,2}(?:\.\d+)*\.?\s+[A-ZÀ-ÖØ-Þ]", t):
+                linhas[i] = ("### " if re.match(r"^\d+\.\d+", t) else "## ") + t
+        return "\n".join(linhas), campos
+
+    def parsear_para_estado(self, texto_markdown: str, titulo_fallback: str | None = None) -> DocumentoAcademicoState:
         """Analisa o texto do paper existente e decompõe em seções acadêmicas estruturadas."""
-        linhas = [l.strip() for l in texto_markdown.splitlines()]
+        texto_markdown, _ = self.separar_referencias(texto_markdown)
+        texto_markdown, campos = self._estrutura_artigo(texto_markdown)
+        linhas = [l.strip() for l in texto_markdown.splitlines() if l.strip()]
         
         # 1. Extração do Título
         titulo = titulo_fallback or ""
@@ -238,11 +288,11 @@ class AcademicPaperImporter:
                 titulo = linha.replace("#", "").strip()
                 break
         if not titulo and linhas:
-            titulo = linhas[0][:100]
+            titulo = linhas[0].strip("* ")[:300]
 
         # 2. Decomposição das Seções (por cabeçalhos Markdown ## ou # numéricos)
-        secoes: Dict[str, str] = {}
-        secao_atual: Optional[str] = None
+        secoes: dict[str, str] = {}
+        secao_atual: str | None = None
         buffer_secao: list[str] = []
 
         header_pattern = re.compile(r'^(#{1,3})\s+(.+)$')
@@ -255,6 +305,10 @@ class AcademicPaperImporter:
                 
                 # Se for o título principal de nível 1 (# Titulo), não adiciona como capítulo
                 if header_level == 1 and header_text.lower() == titulo.lower():
+                    continue
+
+                if secao_atual and header_level == 3 and re.match(r"^\d+\.\d+", header_text):
+                    buffer_secao.append(linha)
                     continue
 
                 # Salva a seção anterior se tiver conteúdo e um nome válido
@@ -301,6 +355,7 @@ class AcademicPaperImporter:
             hipotese = f"Hipótese: A indefinição jurisprudencial sobre '{tema}' demanda parâmetros dogmáticos estritos e respeito à integridade dos precedentes qualificados."
 
         state = DocumentoAcademicoState(
+            **campos,
             titulo=titulo,
             tema=tema,
             problema_pesquisa=problema,

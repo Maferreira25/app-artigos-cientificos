@@ -1,5 +1,4 @@
 import re
-from typing import List, Dict, Any, Optional
 
 # Siglas jurídicas e institucionais que devem permanecer em CAIXA ALTA nas citações NBR 10520:2023
 SIGLAS_JURIDICAS_CONHECIDAS = {
@@ -61,7 +60,7 @@ TERMOS_PROIBIDOS_VAZAMENTO = [
     r"ii\.\s*questão em discussão",
 ]
 
-def verificar_vazamentos(texto: str) -> List[str]:
+def verificar_vazamentos(texto: str) -> list[str]:
     """Verifica se o texto contém resíduos de logs, prompts ou termos de ferramentas de depuração."""
     erros = []
     texto_lower = texto.lower()
@@ -88,9 +87,7 @@ def calcular_proporcao_bullets(texto: str) -> float:
 
     linhas_bullet = 0
     for l in linhas_conteudo:
-        if l.startswith(("- ", "* ", "• ", "+ ")):
-            linhas_bullet += 1
-        elif re.match(r"^\d+\.\s+", l) and not secao_titulo_re.match(l):
+        if l.startswith(("- ", "* ", "• ", "+ ")) or re.match(r"^\d+\.\s+", l) and not secao_titulo_re.match(l):
             linhas_bullet += 1
 
     return round(linhas_bullet / len(linhas_conteudo), 3)
@@ -148,7 +145,7 @@ def aplicar_filtro_estilo_humano_academico(texto: str) -> str:
 
     return t
 
-def verificar_conformidade_citacoes_nbr10520(texto: str) -> List[str]:
+def verificar_conformidade_citacoes_nbr10520(texto: str) -> list[str]:
     """Detecta citações residuais em CAIXA ALTA antiga contrárias à NBR 10520:2023."""
     avisos = []
     padrao = re.compile(r"\(([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,}(?:\s*;\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})*),\s*(\d{4}[^)]*)\)")
@@ -163,7 +160,7 @@ def verificar_conformidade_citacoes_nbr10520(texto: str) -> List[str]:
                 )
     return avisos
 
-def verificar_cliches_ia(texto: str) -> List[str]:
+def verificar_cliches_ia(texto: str) -> list[str]:
     """Identifica expressões batidas de IA que comprometem a sobriedade acadêmica."""
     achados = []
     for padrao, _ in PADROES_CLICHES_IA:
@@ -179,7 +176,7 @@ def sanitizar_texto_academico(texto: str) -> str:
 
     texto_lower = texto.lower()
     linhas = texto.splitlines()
-    linhas_limpas: List[str] = []
+    linhas_limpas: list[str] = []
 
     for linha in linhas:
         linha_strip = linha.strip()

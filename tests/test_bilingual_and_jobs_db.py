@@ -1,10 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from src import web_jobs
 from src.export_renderers.markdown_utils import obter_rotulos_idioma
 from src.web import app
-from src import web_jobs
-from src.web_jobs import GeneratePaperRequest, JobRepository, criar_job, obter_job, listar_jobs
+from src.web_jobs import (
+    GeneratePaperRequest,
+    JobRepository,
+)
 
 
 def test_job_repository_persists_in_sqlite_and_keeps_last_50(tmp_path):

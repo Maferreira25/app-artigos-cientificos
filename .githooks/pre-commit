@@ -1,0 +1,25 @@
+#!/bin/sh
+# Conferencia de organizacao do codigo antes do commit.
+# Roda a mesma regua da CI: ruff check src tests
+# Se encontrar apontamento, o commit para aqui, no seu computador,
+# em vez de falhar depois no GitHub e voltar por e-mail.
+echo "Conferindo a organizacao do codigo (Ruff)..."
+if command -v ruff >/dev/null 2>&1; then
+  ruff check src tests
+elif [ -x "./venv/Scripts/ruff.exe" ]; then
+  ./venv/Scripts/ruff.exe check src tests
+elif [ -x "./.venv/Scripts/ruff.exe" ]; then
+  ./.venv/Scripts/ruff.exe check src tests
+else
+  echo "Ruff nao encontrado. Instale com: pip install ruff"
+  echo "Commit interrompido para nao enviar sem conferencia."
+  exit 1
+fi
+status=$?
+if [ $status -ne 0 ]; then
+  echo ""
+  echo "A conferencia encontrou apontamentos (acima). Corrija e tente o commit de novo."
+  echo "Correcao automatica segura: ruff check src tests --fix"
+  exit $status
+fi
+echo "Conferencia limpa. Commit liberado."

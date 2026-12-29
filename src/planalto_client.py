@@ -2,10 +2,9 @@
 import asyncio
 import logging
 import re
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
-from urllib.parse import unquote
 import xml.etree.ElementTree as ET
+from datetime import datetime
+from urllib.parse import unquote
 
 import httpx
 from bs4 import BeautifulSoup
@@ -19,7 +18,7 @@ _MESES_ABNT = (
     "jul.", "ago.", "set.", "out.", "nov.", "dez.",
 )
 
-_PERIODOS_ATO: Tuple[Tuple[int, int, str], ...] = (
+_PERIODOS_ATO: tuple[tuple[int, int, str], ...] = (
     (2023, 2026, "_ato2023-2026"),
     (2019, 2022, "_ato2019-2022"),
     (2015, 2018, "_ato2015-2018"),
@@ -41,11 +40,11 @@ class PlanaltoLegislationClient:
     def __init__(
         self,
         timeout: float = 15.0,
-        transport: Optional[httpx.AsyncBaseTransport] = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.timeout = timeout
         self.transport = transport
-        self._cache_html: Dict[str, str] = {}
+        self._cache_html: dict[str, str] = {}
         self.headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -76,12 +75,12 @@ class PlanaltoLegislationClient:
             return raw.decode("cp1252", errors="replace")
 
     @staticmethod
-    def construir_urls_planalto(numero: str, ano: str) -> List[str]:
+    def construir_urls_planalto(numero: str, ano: str) -> list[str]:
         num_limpo = re.sub(r"[^\d]", "", numero)
         if not num_limpo or not ano.isdigit():
             return []
         ano_int = int(ano)
-        urls: List[str] = []
+        urls: list[str] = []
         for ini, fim, ato in _PERIODOS_ATO:
             if ini <= ano_int <= fim:
                 urls.append(f"https://www.planalto.gov.br/ccivil_03/{ato}/{ano}/lei/l{num_limpo}.htm")
@@ -92,11 +91,11 @@ class PlanaltoLegislationClient:
         return list(dict.fromkeys(urls))
 
     @staticmethod
-    def extrair_leis_mencionadas(texto: str) -> List[Tuple[str, str]]:
+    def extrair_leis_mencionadas(texto: str) -> list[tuple[str, str]]:
         """Extrai pares (numero, ano) de referências como 'Lei nº 11.340/2006' ou 'Lei nº 15.383, de 2026'."""
         if not texto:
             return []
-        encontradas: List[Tuple[str, str]] = []
+        encontradas: list[tuple[str, str]] = []
         padrao = re.compile(
             r"Lei\s+(?:n[º°\.]*\s*)?(\d{1,2}\.?\d{3})\s*(?:/|,\s*de\s*(?:\d{1,2}\s+de\s+[a-zç]+\s+de\s+)?)\s*(\d{4})",
             re.IGNORECASE,
@@ -112,7 +111,7 @@ class PlanaltoLegislationClient:
         return encontradas
 
     @classmethod
-    def extrair_leis_alteradoras(cls, html: str, ano_minimo: int = 2021) -> List[Tuple[str, str]]:
+    def extrair_leis_alteradoras(cls, html: str, ano_minimo: int = 2021) -> list[tuple[str, str]]:
         """Extrai leis alteradoras recentes a partir do texto consolidado do Planalto."""
         if not html:
             return []
@@ -123,7 +122,7 @@ class PlanaltoLegislationClient:
             r"Lei\s+(?:n[º°\.]*\s*)?(\d{1,2}\.?\d{3})\s*(?:,|/)\s*(?:de\s*)?(\d{4})\)",
             re.IGNORECASE,
         )
-        encontradas: List[Tuple[str, str]] = []
+        encontradas: list[tuple[str, str]] = []
         for m in padrao_alt.finditer(texto):
             digits = re.sub(r"[^\d]", "", m.group(1))
             ano = m.group(2)
@@ -159,7 +158,34 @@ class PlanaltoLegislationClient:
                 return txt
         return ""
 
-    async def _fetch_html(self, client: httpx.AsyncClient, url: str) -> Optional[str]:
+    @staticmethod
+    def extrair_artigos_chave_planalto(html: str, limite_chars: int = 1600) -> list[str]:
+        """Extrai os principais dispositivos normativos (Art. 1º, 2º, etc.) da página da lei no Planalto."""
+        if not html:
+            return []
+        soup = BeautifulSoup(html, "html.parser")
+        artigos: list[str] = []
+        total = 0
+        for p in soup.find_all("p"):
+            txt = re.sub(r"\s+", " ", p.get_text(" ", strip=True)).strip()
+            if not txt or len(txt) < 20:
+                continue
+            eh_artigo = bool(re.match(r"^[“\"']?Art\.\s*\d+", txt, re.IGNORECASE)) or bool(
+                re.match(r"^(?:§\s*\d+|Parágrafo único|[IVXLCDM]+\s*[–-])", txt, re.IGNORECASE)
+            )
+            if not eh_artigo:
+                continue
+            if "entra em vigor na data de sua publicação" in txt.lower() and len(txt) < 120:
+                continue
+            if total + len(txt) > limite_chars:
+                break
+            artigos.append(txt[:500])
+            total += len(txt[:500])
+            if len(artigos) >= 6:
+                break
+        return artigos
+
+    async def _fetch_html(self, client: httpx.AsyncClient, url: str) -> str | None:
         if url in self._cache_html:
             return self._cache_html[url]
         try:
@@ -173,8 +199,8 @@ class PlanaltoLegislationClient:
             logger.debug("Falha ao acessar Planalto (%s): %s", url, exc)
         return None
 
-    async def _buscar_urls_planalto_ddg(self, client: httpx.AsyncClient, query: str, limite: int = 5) -> List[str]:
-        urls: List[str] = []
+    async def _buscar_urls_planalto_ddg(self, client: httpx.AsyncClient, query: str, limite: int = 5) -> list[str]:
+        urls: list[str] = []
         try:
             resp = await client.post(
                 "https://html.duckduckgo.com/html/",
@@ -185,7 +211,7 @@ class PlanaltoLegislationClient:
                 soup = BeautifulSoup(resp.text, "html.parser")
                 for a in soup.select(".result__title a"):
                     href = unquote(a.get("href") or "")
-                    m = re.search(r"(https?://(?:www\.)?planalto\.gov\.br/ccivil_03/[^\s&\"']+?\.htm)", href, re.I)
+                    m = re.search(r"(https?://(?:www\.)?planalto\.gov\.br/ccivil_03/[^\s&\"']+?\.htm)", href, re.IGNORECASE)
                     if m:
                         u = m.group(1)
                         if u not in urls:
@@ -202,9 +228,9 @@ class PlanaltoLegislationClient:
         termos: str,
         ano_minimo: int,
         limite: int = 5,
-    ) -> List[NormaPlanaltoSchema]:
+    ) -> list[NormaPlanaltoSchema]:
         """Fallback oficial via API SRU do LexML caso o Planalto esteja indisponível."""
-        normas: List[NormaPlanaltoSchema] = []
+        normas: list[NormaPlanaltoSchema] = []
         try:
             resp = await client.get(
                 "https://www.lexml.gov.br/busca/SRU",
@@ -243,10 +269,10 @@ class PlanaltoLegislationClient:
     async def buscar_normas_recentes(
         self,
         tema: str,
-        normas_citadas: Optional[List[str]] = None,
+        normas_citadas: list[str] | None = None,
         ano_minimo: int = 2023,
         limite: int = 10,
-    ) -> List[NormaPlanaltoSchema]:
+    ) -> list[NormaPlanaltoSchema]:
         """Descobre leis recentes relacionadas ao tema diretamente no Planalto (e LexML como backup)."""
         if not tema and not normas_citadas:
             return []
@@ -257,10 +283,11 @@ class PlanaltoLegislationClient:
             [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{4,}", tema) if w.lower() not in {"sobre", "analise", "análise", "recentes", "alteracoes", "alterações", "inovacoes", "inovações", "lei"}][:5]
         )
 
-        candidatas: List[Tuple[str, str]] = []
-        urls_descobertas: Dict[Tuple[str, str], str] = {}
+        candidatas: list[tuple[str, str]] = []
+        alteradoras_diretas: set[tuple[str, str]] = set()
+        urls_descobertas: dict[tuple[str, str], str] = {}
         data_hoje = _data_acesso_abnt()
-        normas: List[NormaPlanaltoSchema] = []
+        normas: list[NormaPlanaltoSchema] = []
 
         async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
             # 1. Inspeciona normas-base citadas para extrair leis alteradoras recentes
@@ -278,10 +305,12 @@ class PlanaltoLegislationClient:
                             ano=ano,
                             url=u,
                             ementa=ementa_base,
+                            artigos_chave=self.extrair_artigos_chave_planalto(html),
                             data_acesso=data_hoje,
                             fonte="planalto",
                         ))
                         for alt in self.extrair_leis_alteradoras(html, ano_minimo=ano_minimo):
+                            alteradoras_diretas.add(alt)
                             if alt not in candidatas and alt != (num, ano):
                                 candidatas.append(alt)
                         break
@@ -292,7 +321,7 @@ class PlanaltoLegislationClient:
                     client, f"{termos_limpos} _ato2023-2026", limite=6
                 )
                 for u in urls_ddg:
-                    m_lei = re.search(r"/(\d{4})/lei/l(\d+)\.htm", u, re.I)
+                    m_lei = re.search(r"/(\d{4})/lei/l(\d+)\.htm", u, re.IGNORECASE)
                     if m_lei:
                         ano_u, digits_u = m_lei.group(1), m_lei.group(2)
                         if len(digits_u) >= 4 and int(ano_u) >= ano_minimo:
@@ -304,7 +333,7 @@ class PlanaltoLegislationClient:
             # 3. Busca ementa oficial de cada lei recente encontrada (com semáforo para evitar sobrecarga)
             sem = asyncio.Semaphore(4)
 
-            async def _carregar_norma(num: str, ano: str) -> Optional[NormaPlanaltoSchema]:
+            async def _carregar_norma(num: str, ano: str) -> NormaPlanaltoSchema | None:
                 async with sem:
                     possiveis = [urls_descobertas[(num, ano)]] if (num, ano) in urls_descobertas else self.construir_urls_planalto(num, ano)
                     for u in possiveis:
@@ -315,6 +344,7 @@ class PlanaltoLegislationClient:
                                 ano=ano,
                                 url=u,
                                 ementa=self.extrair_ementa_planalto(html),
+                                artigos_chave=self.extrair_artigos_chave_planalto(html),
                                 data_acesso=data_hoje,
                                 fonte="planalto",
                             )
@@ -329,10 +359,8 @@ class PlanaltoLegislationClient:
                 if not item or item.numero in vistas:
                     continue
                 em_l = (item.ementa or "").lower()
-                # Se veio de busca aberta DDG (nao citada na norma-base), exige aderencia minima na ementa
-                if (item.numero.split("/")[0], item.ano) not in dict.fromkeys(
-                    alt for num, ano in leis_base for alt in []
-                ) and em_l and termos_check and not any(t in em_l for t in termos_check) and "11.340" not in em_l:
+                # Se veio de busca aberta DDG (nao citada como alteradora da norma-base), exige aderencia minima na ementa
+                if (item.numero.split("/")[0], item.ano) not in alteradoras_diretas and em_l and termos_check and not any(t in em_l for t in termos_check) and "11.340" not in em_l:
                     if any(u.endswith(f"l{item.numero.split('/')[0].replace('.', '')}.htm") for u in urls_descobertas.values()):
                         continue
                 vistas.add(item.numero)
@@ -346,3 +374,58 @@ class PlanaltoLegislationClient:
                         normas.append(item)
 
         return normas
+
+    async def resolver_normas_citadas(
+        self,
+        texto: str,
+        normas_existentes: list[NormaPlanaltoSchema] | None = None,
+    ) -> list[NormaPlanaltoSchema]:
+        """Garante que todas as leis citadas no texto tenham metadados e URL oficial do Planalto."""
+        resultado = list(normas_existentes or [])
+        if not texto:
+            return resultado
+        copias = {n.numero: n for n in resultado if n.fonte == "planalto_cache"}
+        vistas = {n.numero for n in resultado if n.numero not in copias and n.url and (n.ementa or n.artigos_chave)}
+        pendentes = [
+            (num, ano)
+            for num, ano in self.extrair_leis_mencionadas(texto)
+            if f"{num}/{ano}" not in vistas
+        ]
+        if not pendentes:
+            return resultado
+
+        data_hoje = _data_acesso_abnt()
+        sem = asyncio.Semaphore(4)
+        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            async def _resolver(num: str, ano: str) -> NormaPlanaltoSchema | None:
+                async with sem:
+                    urls = self.construir_urls_planalto(num, ano)
+                    if not urls:
+                        urls = await self._buscar_urls_planalto_ddg(client, f"Lei {num} {ano}", limite=2)
+                    for u in urls:
+                        if f"{num}/{ano}" in copias:
+                            self._cache_html.pop(u, None)
+                        html = await self._fetch_html(client, u)
+                        if html:
+                            return NormaPlanaltoSchema(
+                                numero=f"{num}/{ano}",
+                                ano=ano,
+                                url=u,
+                                ementa=self.extrair_ementa_planalto(html),
+                                artigos_chave=self.extrair_artigos_chave_planalto(html),
+                                data_acesso=data_hoje,
+                                fonte="planalto",
+                            )
+                    return None
+
+            resolvidas = await asyncio.gather(*(_resolver(n, a) for n, a in pendentes[:10]))
+            for item in resolvidas:
+                if item and item.numero not in vistas and (item.ementa or item.artigos_chave):
+                    anterior = copias.get(item.numero)
+                    if anterior and (anterior.artigos_chave != item.artigos_chave or anterior.ementa != item.ementa):
+                        # O texto que sustentou a redação mudou. Exigir nova análise.
+                        continue
+                    vistas.add(item.numero)
+                    resultado = [n for n in resultado if n.numero != item.numero]
+                    resultado.append(item)
+        return resultado

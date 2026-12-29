@@ -7,7 +7,7 @@ import uuid
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import httpx
 
@@ -32,12 +32,12 @@ def _sanitizar_nome_pdf(filename: str) -> str:
 
 
 def _gerar_chunks_com_paginas(
-    paginas: List[Dict[str, Any]],
+    paginas: list[dict[str, Any]],
     chunk_size: int = CHUNK_SIZE_CHARS,
     overlap: int = CHUNK_OVERLAP_CHARS,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Divide o texto das páginas em trechos preservando página do arquivo e numeração impressa."""
-    chunks: List[Dict[str, Any]] = []
+    chunks: list[dict[str, Any]] = []
     chunk_idx = 0
     for pag in paginas:
         texto = (pag.get("text") or "").strip()
@@ -66,7 +66,7 @@ def _gerar_chunks_com_paginas(
 class BookUploadRepository:
     """Persistência local em SQLite do estado de envio e indexação de PDFs."""
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         self.db_path = Path(db_path) if db_path else config.jobs_db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
@@ -101,12 +101,12 @@ class BookUploadRepository:
                 """
             )
 
-    def get_by_sha256(self, sha256: str) -> Optional[Dict[str, Any]]:
+    def get_by_sha256(self, sha256: str) -> dict[str, Any] | None:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM book_uploads WHERE sha256 = ?", (sha256,)).fetchone()
         return dict(row) if row else None
 
-    def get_by_id(self, book_id: str) -> Optional[Dict[str, Any]]:
+    def get_by_id(self, book_id: str) -> dict[str, Any] | None:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM book_uploads WHERE book_id = ?", (book_id,)).fetchone()
         return dict(row) if row else None
@@ -122,7 +122,7 @@ class BookUploadRepository:
         filename: str,
         size_bytes: int,
         pages_total: int,
-    ) -> Tuple[Dict[str, Any], bool]:
+    ) -> tuple[dict[str, Any], bool]:
         """Registra novo envio ou retorna o existente em caso de conteúdo idêntico/simultâneo."""
         now = _now_iso()
         with closing(self._connect()) as conn, conn:
@@ -139,13 +139,13 @@ class BookUploadRepository:
             row = conn.execute("SELECT * FROM book_uploads WHERE sha256 = ?", (sha256,)).fetchone()
         return dict(row), created
 
-    def update_status(self, book_id: str, status: str, **fields: Any) -> Optional[Dict[str, Any]]:
+    def update_status(self, book_id: str, status: str, **fields: Any) -> dict[str, Any] | None:
         allowed = {
             "error", "action_hint", "storage_path", "pages_total",
             "chunks_total", "chunks_indexed", "title", "author", "edition",
         }
         updates = ["status = ?", "updated_at = ?"]
-        params: List[Any] = [status, _now_iso()]
+        params: list[Any] = [status, _now_iso()]
         for k, v in fields.items():
             if k in allowed:
                 updates.append(f"{k} = ?")
@@ -156,7 +156,7 @@ class BookUploadRepository:
             row = conn.execute("SELECT * FROM book_uploads WHERE book_id = ?", (book_id,)).fetchone()
         return dict(row) if row else None
 
-    def list_available(self) -> List[Dict[str, Any]]:
+    def list_available(self) -> list[dict[str, Any]]:
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM book_uploads WHERE status = 'AVAILABLE' ORDER BY title ASC, created_at DESC"
@@ -170,18 +170,18 @@ class BooksCatalogService:
     def __init__(
         self,
         *,
-        db_path: Optional[Path] = None,
-        qdrant_url: Optional[str] = None,
-        qdrant_key: Optional[str] = None,
-        qdrant_collection: Optional[str] = None,
-        supabase_url: Optional[str] = None,
-        supabase_write_key: Optional[str] = None,
-        supabase_bucket: Optional[str] = None,
-        supabase_table: Optional[str] = None,
-        gemini_api_key: Optional[str] = None,
-        qdrant_transport: Optional[httpx.BaseTransport] = None,
-        supabase_transport: Optional[httpx.BaseTransport] = None,
-        gemini_transport: Optional[httpx.BaseTransport] = None,
+        db_path: Path | None = None,
+        qdrant_url: str | None = None,
+        qdrant_key: str | None = None,
+        qdrant_collection: str | None = None,
+        supabase_url: str | None = None,
+        supabase_write_key: str | None = None,
+        supabase_bucket: str | None = None,
+        supabase_table: str | None = None,
+        gemini_api_key: str | None = None,
+        qdrant_transport: httpx.BaseTransport | None = None,
+        supabase_transport: httpx.BaseTransport | None = None,
+        gemini_transport: httpx.BaseTransport | None = None,
     ):
         self.repo = BookUploadRepository(db_path=db_path)
         self.qdrant_url = (qdrant_url if qdrant_url is not None else (config.qdrant_url or "")).rstrip("/")
@@ -216,7 +216,7 @@ class BooksCatalogService:
             headers["Authorization"] = f"Bearer {self.supabase_write_key}"
         return httpx.Client(headers=headers, timeout=30.0, transport=self._supabase_transport)
 
-    def _gerar_embedding_768(self, texto: str) -> Optional[List[float]]:
+    def _gerar_embedding_768(self, texto: str) -> list[float] | None:
         """Gera vetor de 768 dimensões compatível com a coleção livros_rag, rotacionando chaves Gemini."""
         chaves = [self.gemini_api_key] if self.gemini_api_key else []
         for k in config.all_gemini_keys():
@@ -251,15 +251,15 @@ class BooksCatalogService:
                 logger.warning("Falha ao gerar embedding 768d: %s", exc)
         return None
 
-    def _coletar_livros_qdrant(self) -> Dict[str, Dict[str, Any]]:
+    def _coletar_livros_qdrant(self) -> dict[str, dict[str, Any]]:
         """Agrega entradas únicas de obras existentes em livros_rag sem carregar textos completos."""
         if not (self.qdrant_url and self.qdrant_key and self.qdrant_collection):
             return {}
-        books: Dict[str, Dict[str, Any]] = {}
+        books: dict[str, dict[str, Any]] = {}
         offset = None
         with self._qdrant_client() as client:
             while True:
-                body: Dict[str, Any] = {
+                body: dict[str, Any] = {
                     "limit": 500,
                     "with_vector": False,
                     "with_payload": ["book_id", "title", "author", "edition", "page"],
@@ -307,7 +307,7 @@ class BooksCatalogService:
         query: str = "",
         page: int = 1,
         page_size: int = 15,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Lista obras do catálogo em modo leitura, com ordenação estável e paginação."""
         books_map = self._coletar_livros_qdrant()
         for local_rec in self.repo.list_available():
@@ -349,7 +349,7 @@ class BooksCatalogService:
             "total_pages": total_pages,
         }
 
-    def obter_livro(self, book_id: str) -> Optional[Dict[str, Any]]:
+    def obter_livro(self, book_id: str) -> dict[str, Any] | None:
         """Localiza uma obra específica por ID e verifica sua disponibilidade."""
         bid = (book_id or "").strip()
         if not bid:
@@ -397,17 +397,17 @@ class BooksCatalogService:
         *,
         limite: int = 5,
         incluir_adjacentes: bool = True,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Busca dirigida por ID na obra indicada, retornando trechos com localização e contexto."""
         if not (book_id and self.qdrant_url and self.qdrant_key and self.qdrant_collection):
             return []
 
-        all_chunks: List[Dict[str, Any]] = []
+        all_chunks: list[dict[str, Any]] = []
         offset = None
         with self._qdrant_client() as client:
             # 1. Se possível, usa busca vetorial filtrada por book_id
             vec = self._gerar_embedding_768(query)
-            scored_ids: Dict[int, float] = {}
+            scored_ids: dict[int, float] = {}
             if vec is not None:
                 try:
                     q_resp = client.post(
@@ -430,7 +430,7 @@ class BooksCatalogService:
 
             # 2. Carrega os trechos do livro para ranking lexical e/ou contexto adjacente
             while True:
-                body: Dict[str, Any] = {
+                body: dict[str, Any] = {
                     "limit": 500,
                     "with_vector": False,
                     "with_payload": True,
@@ -455,7 +455,7 @@ class BooksCatalogService:
         if not all_chunks:
             return []
 
-        by_index: Dict[int, Dict[str, Any]] = {}
+        by_index: dict[int, dict[str, Any]] = {}
         for pl in all_chunks:
             try:
                 by_index[int(pl.get("chunk_index", 0))] = pl
@@ -463,7 +463,7 @@ class BooksCatalogService:
                 continue
 
         tokens = [t for t in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", (query or "").lower())]
-        ranked: List[Tuple[float, Dict[str, Any]]] = []
+        ranked: list[tuple[float, dict[str, Any]]] = []
         for pl in all_chunks:
             cidx = int(pl.get("chunk_index", 0))
             txt_lower = str(pl.get("content") or "").lower()
@@ -477,10 +477,10 @@ class BooksCatalogService:
         if not selecionados:
             selecionados = [pl for _, pl in ranked[: min(2, limite)]]
 
-        evidencias: List[Dict[str, Any]] = []
+        evidencias: list[dict[str, Any]] = []
         for pl in selecionados:
             cidx = int(pl.get("chunk_index", 0))
-            adj_parts: List[str] = []
+            adj_parts: list[str] = []
             if incluir_adjacentes:
                 for adj_idx in (cidx - 1, cidx + 1):
                     adj = by_index.get(adj_idx)
@@ -505,40 +505,87 @@ class BooksCatalogService:
         tema: str,
         *,
         limite: int = 5,
-        exclude_book_id: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
-        """Busca temática geral no acervo de livros (independente do livro indicado)."""
+        exclude_book_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Busca temática geral no acervo de livros (vetorial com fallback lexical se embedding falhar)."""
         if not (self.qdrant_url and self.qdrant_key and self.qdrant_collection):
             return []
         vec = self._gerar_embedding_768(tema)
-        if vec is None:
-            return []
         try:
             with self._qdrant_client() as client:
-                resp = client.post(
-                    f"{self.qdrant_url}/collections/{self.qdrant_collection}/points/query",
-                    json={"query": vec, "limit": limite + 3, "with_payload": True},
-                )
-                if resp.status_code != 200:
+                if vec is not None:
+                    resp = client.post(
+                        f"{self.qdrant_url}/collections/{self.qdrant_collection}/points/query",
+                        json={"query": vec, "limit": limite + 3, "with_payload": True},
+                    )
+                    if resp.status_code == 200:
+                        results = []
+                        for pt in resp.json().get("result", {}).get("points", []):
+                            pl = pt.get("payload") or {}
+                            bid = str(pl.get("book_id") or "")
+                            if exclude_book_id and bid == exclude_book_id:
+                                continue
+                            results.append({
+                                "book_id": bid,
+                                "title": str(pl.get("title") or "").strip(),
+                                "author": str(pl.get("author") or "").strip(),
+                                "edition": str(pl.get("edition") or "").strip(),
+                                "chunk_index": pl.get("chunk_index"),
+                                "page": pl.get("page"),
+                                "content": str(pl.get("content") or "").strip()[:600],
+                            })
+                            if len(results) >= limite:
+                                break
+                        if results:
+                            return results
+
+                # Fallback lexical via scroll paginado quando o embedding falha (ex.: HTTP 429) ou não retorna itens
+                stopwords = {"sobre", "para", "como", "mais", "entre", "diante", "contra", "pela", "pelo", "with", "from", "that", "this"}
+                tokens = [
+                    t for t in dict.fromkeys(re.findall(r"[a-zA-Z0-9À-ÿ]{4,}", (tema or "").lower()))
+                    if t not in stopwords
+                ]
+                if not tokens:
                     return []
-                results = []
-                for pt in resp.json().get("result", {}).get("points", []):
-                    pl = pt.get("payload") or {}
-                    bid = str(pl.get("book_id") or "")
-                    if exclude_book_id and bid == exclude_book_id:
-                        continue
-                    results.append({
-                        "book_id": bid,
+                ranked: list[tuple[int, dict[str, Any]]] = []
+                offset = None
+                for _ in range(10):  # limite de segurança: até 5.000 trechos
+                    body_scroll: dict[str, Any] = {"limit": 500, "with_vector": False, "with_payload": True}
+                    if offset is not None:
+                        body_scroll["offset"] = offset
+                    scroll_resp = client.post(
+                        f"{self.qdrant_url}/collections/{self.qdrant_collection}/points/scroll",
+                        json=body_scroll,
+                    )
+                    if scroll_resp.status_code != 200:
+                        break
+                    result_scroll = scroll_resp.json().get("result") or {}
+                    pts = result_scroll.get("points") or []
+                    for pt in pts:
+                        pl = pt.get("payload") or {}
+                        bid = str(pl.get("book_id") or "")
+                        if exclude_book_id and bid == exclude_book_id:
+                            continue
+                        hay = f"{pl.get('title') or ''} {pl.get('author') or ''} {pl.get('content') or ''}".lower()
+                        hits = sum(1 for tok in tokens if tok in hay)
+                        if hits > 0:
+                            ranked.append((hits, pl))
+                    offset = result_scroll.get("next_page_offset")
+                    if offset is None or not pts:
+                        break
+                ranked.sort(key=lambda item: (-item[0], str(item[1].get("title") or "")))
+                return [
+                    {
+                        "book_id": str(pl.get("book_id") or ""),
                         "title": str(pl.get("title") or "").strip(),
                         "author": str(pl.get("author") or "").strip(),
                         "edition": str(pl.get("edition") or "").strip(),
                         "chunk_index": pl.get("chunk_index"),
                         "page": pl.get("page"),
                         "content": str(pl.get("content") or "").strip()[:600],
-                    })
-                    if len(results) >= limite:
-                        break
-                return results
+                    }
+                    for _, pl in ranked[:limite]
+                ]
         except Exception as exc:
             logger.warning("Busca temática geral no acervo de livros falhou: %s", exc)
             return []
@@ -551,8 +598,8 @@ class BooksCatalogService:
         title: str,
         author: str,
         edition: str = "",
-        upload_token: Optional[str] = None,
-    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
+        upload_token: str | None = None,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
         """Valida autorização, tamanho, PDF, extrai páginas e deduplica por SHA-256."""
         if config.books_upload_token and upload_token != config.books_upload_token:
             raise PermissionError("Token de autorização inválido para cadastro de livros.")
@@ -595,8 +642,8 @@ class BooksCatalogService:
         *,
         book_id: str,
         content: bytes,
-        paginas: List[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+        paginas: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         """Executa armazenamento, registro no Supabase, embeddings 768d, Qdrant e verificação."""
         rec = self.repo.get_by_id(book_id)
         if not rec:

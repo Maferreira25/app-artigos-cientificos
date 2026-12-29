@@ -1,22 +1,24 @@
+import asyncio
 import json
 import logging
 import sqlite3
 import uuid
 from datetime import datetime
 from functools import wraps
+from hashlib import sha256
 from pathlib import Path
-from typing import Dict, Any, Optional, List, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from src.config import config, model_for
-from src.schemas import GateAvaliadoEnum, TipoDocumentoEnum
-from src.orchestrator import AcademicPipelineOrchestrator
-from src.improver import AcademicPaperImprover
-from src.exporter import AcademicExporter
 from src.agents.sectional_writer_agent import SectionalWriterAgent
+from src.config import config, model_for
+from src.export_validation import PdfExportValidator, validar_entrega
+from src.exporter import AcademicExporter
+from src.improver import AcademicPaperImprover
 from src.llm import LlmClient, usage_reporter
-from src.export_validation import PdfExportValidator
+from src.orchestrator import AcademicPipelineOrchestrator
+from src.schemas import GateAvaliadoEnum, ReferenciaUsuarioSchema, TipoDocumentoEnum
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +26,7 @@ logger = logging.getLogger(__name__)
 class JobRepository:
     """Persistência local de jobs em SQLite mantendo apenas os últimos `max_jobs` registros."""
 
-    def __init__(self, db_path: Optional[Path] = None, max_jobs: Optional[int] = None):
+    def __init__(self, db_path: Path | None = None, max_jobs: int | None = None):
         self.db_path = Path(db_path) if db_path else config.jobs_db_path
         self.max_jobs = max_jobs if max_jobs is not None else config.max_job_history
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,7 +65,7 @@ class JobRepository:
             )
             conn.commit()
 
-    def save_job(self, job_data: Dict[str, Any]) -> None:
+    def save_job(self, job_data: dict[str, Any]) -> None:
         now_iso = datetime.now().isoformat()
         created = job_data.get("created_at") or now_iso
         updated = job_data.get("updated_at") or now_iso
@@ -92,7 +94,7 @@ class JobRepository:
             )
             conn.commit()
 
-    def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM jobs WHERE job_id = ?", (job_id,)
@@ -101,7 +103,7 @@ class JobRepository:
             return None
         return json.loads(row[0])
 
-    def claim_resume(self, job_id: str) -> Optional[Dict[str, Any]]:
+    def claim_resume(self, job_id: str) -> dict[str, Any] | None:
         """Claims a failed job atomically so concurrent resumes cannot duplicate it."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -126,7 +128,7 @@ class JobRepository:
             conn.commit()
             return job
 
-    def list_jobs(self) -> List[Dict[str, Any]]:
+    def list_jobs(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT payload_json FROM jobs ORDER BY created_at DESC LIMIT ?",
@@ -134,7 +136,7 @@ class JobRepository:
             ).fetchall()
         return [json.loads(r[0]) for r in rows]
 
-    def set_step(self, job_id: str, step_name: str, status: str, error: Optional[str] = None, payload: Optional[Dict[str, Any]] = None) -> None:
+    def set_step(self, job_id: str, step_name: str, status: str, error: str | None = None, payload: dict[str, Any] | None = None) -> None:
         now = datetime.now().isoformat()
         with self._connect() as conn:
             current = conn.execute(
@@ -163,7 +165,7 @@ class JobRepository:
             )
             conn.commit()
 
-    def list_steps(self, job_id: str) -> List[Dict[str, Any]]:
+    def list_steps(self, job_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT step_name, status, attempt, started_at, completed_at, error, payload_json FROM job_steps WHERE job_id = ? ORDER BY rowid",
@@ -181,7 +183,7 @@ class JobRepository:
 
 _job_repo = JobRepository()
 # Cache em memória sincronizado com SQLite para compatibilidade com leitores legados
-JOBS_STORE: Dict[str, Dict[str, Any]] = {
+JOBS_STORE: dict[str, dict[str, Any]] = {
     j["job_id"]: j for j in _job_repo.list_jobs()
 }
 
@@ -229,27 +231,33 @@ GATE_LABELS = {
 
 
 class GeneratePaperRequest(BaseModel):
+    metodo: Literal["automatico", "documental", "jurimetria"] = "automatico"
     titulo: str = Field(..., min_length=5, description="Título da tese ou artigo científico")
     tema: str = Field(..., min_length=5, description="Tema ou questão central de pesquisa")
     tipo_documento: TipoDocumentoEnum = Field(
         TipoDocumentoEnum.ARTIGO_CIENTIFICO,
         description="Formato alvo: ARTIGO_CIENTIFICO (ABNT NBR 6022) ou PROJETO_TESE (ABNT NBR 15287 / 14724)"
     )
-    recorte_tematico: Optional[str] = Field(None, description="Problema, hipótese preliminar ou recorte opcional")
+    recorte_tematico: str | None = Field(None, description="Problema, hipótese preliminar ou recorte opcional")
     idioma: Literal["pt", "es"] = Field("pt", description="Idioma do documento ('pt' ou 'es')")
     threshold: float = Field(85.0, ge=50.0, le=100.0, description="Nota de corte mínima (padrão 85.0)")
     gerar_pdf: bool = Field(True, description="Compilar saída em PDF ABNT")
     gerar_docx: bool = Field(True, description="Compilar saída em DOCX ABNT")
     gerar_figura_metodologica: bool = Field(False, description="Gerar diagrama metodológico SVG")
-    book_id: Optional[str] = Field(None, description="ID opcional de obra do acervo para consulta dirigida")
-    perfil_modelos: Optional[Literal["equilibrado", "maximo", "economico"]] = Field(
+    book_id: str | None = Field(None, description="ID opcional de obra do acervo para consulta dirigida")
+    referencias_usuario: list[ReferenciaUsuarioSchema] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Artigos, leis ou trechos de livros fornecidos manualmente pelo usuário",
+    )
+    perfil_modelos: Literal["equilibrado", "maximo", "economico"] | None = Field(
         None,
         description="Perfil de modelos por agente ('equilibrado', 'maximo' ou 'economico')",
     )
 
 
 class GenerateBatchRequest(BaseModel):
-    items: List[GeneratePaperRequest] = Field(..., min_length=1, max_length=10)
+    items: list[GeneratePaperRequest] = Field(..., min_length=1, max_length=10)
 
 
 class TranslatePaperRequest(BaseModel):
@@ -259,7 +267,7 @@ class TranslatePaperRequest(BaseModel):
     gerar_docx: bool = True
 
 
-def criar_estado_inicial_gates() -> Dict[str, Dict[str, Any]]:
+def criar_estado_inicial_gates() -> dict[str, dict[str, Any]]:
     gates = {}
     for g_key in GATE_ORDER:
         info = GATE_LABELS[g_key]
@@ -277,15 +285,15 @@ def criar_estado_inicial_gates() -> Dict[str, Dict[str, Any]]:
     return gates
 
 
-def obter_job(job_id: str) -> Optional[Dict[str, Any]]:
+def obter_job(job_id: str) -> dict[str, Any] | None:
     return JOBS_STORE.get(job_id) or _job_repo.get_job(job_id)
 
 
-def listar_jobs() -> List[Dict[str, Any]]:
+def listar_jobs() -> list[dict[str, Any]]:
     return _job_repo.list_jobs()
 
 
-def resumir_lote(batch_id: str) -> Optional[Dict[str, Any]]:
+def resumir_lote(batch_id: str) -> dict[str, Any] | None:
     jobs = [
         job for job in listar_jobs()
         if job.get("batch_id") == batch_id and job.get("mode") != "BATCH"
@@ -327,14 +335,14 @@ def resumir_lote(batch_id: str) -> Optional[Dict[str, Any]]:
         JOBS_STORE[parent["job_id"]] = parent
     return summary
 
-def listar_etapas_job(job_id: str) -> List[Dict[str, Any]]:
+def listar_etapas_job(job_id: str) -> list[dict[str, Any]]:
     return _job_repo.list_steps(job_id)
 
-def registrar_etapa_job(job_id: str, etapa: str, status: str, error: Optional[str] = None, payload: Optional[Dict[str, Any]] = None) -> None:
+def registrar_etapa_job(job_id: str, etapa: str, status: str, error: str | None = None, payload: dict[str, Any] | None = None) -> None:
     _job_repo.set_step(job_id, etapa, status, error=error, payload=payload)
 
 
-def _caminho_output_valido(value: Optional[str], suffix: Optional[str] = None) -> Optional[Path]:
+def _caminho_output_valido(value: str | None, suffix: str | None = None) -> Path | None:
     if not value:
         return None
     candidate = Path(value).resolve()
@@ -358,11 +366,11 @@ def criar_job(
     threshold: float,
     initial_log: str,
     idioma: str = "pt",
-    request_payload: Optional[Dict[str, Any]] = None,
-    batch_id: Optional[str] = None,
-    batch_index: Optional[int] = None,
-    batch_size: Optional[int] = None,
-    parent_job_id: Optional[str] = None,
+    request_payload: dict[str, Any] | None = None,
+    batch_id: str | None = None,
+    batch_index: int | None = None,
+    batch_size: int | None = None,
+    parent_job_id: str | None = None,
 ) -> str:
     job_id = str(uuid.uuid4())
     job_data = {
@@ -438,7 +446,7 @@ async def retomar_job(job_id: str) -> bool:
     return True
 
 
-def registrar_evento_job(job_id: str, evento: Dict[str, Any]) -> None:
+def registrar_evento_job(job_id: str, evento: dict[str, Any]) -> None:
     job = JOBS_STORE.get(job_id)
     if not job:
         return
@@ -476,7 +484,14 @@ def registrar_consumo(func):
             job.setdefault("llm_usage", []).append({"stage": gate, **entry})
             model = entry["model"] or entry["requested_model"]
             count = entry["tokens"] if entry["tokens"] is not None else "não informado"
-            job["logs"].append(f"[{gate}] {model} · {entry['status']} · {entry['seconds']} s · tokens: {count}")
+            consumo = f"tokens: {count}"
+            if "cached_tokens" in entry:
+                consumo += f" · cache lido: {entry['cached_tokens']}/{entry['prompt_tokens']} de entrada"
+            if "cache_write_tokens" in entry:
+                consumo += f" · cache gravado: {entry['cache_write_tokens']}"
+            if "cost_usd" in entry:
+                consumo += f" · custo: US$ {entry['cost_usd']:.8f}"
+            job["logs"].append(f"[{gate}] {model} · {entry['status']} · {entry['seconds']} s · {consumo}")
 
         token = usage_reporter.set(report)
         try:
@@ -534,6 +549,8 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 tipo_documento=req.tipo_documento,
                 idioma=req.idioma,
                 book_id=req.book_id,
+                metodo=req.metodo,
+                referencias_usuario=req.referencias_usuario,
             )
             scores = [p.score_global for p in state.pareceres_gates.values()]
             score_medio = round(sum(scores) / len(scores), 2) if scores else 0.0
@@ -581,6 +598,7 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 ],
             }
             pipeline_payload = {
+                "parecer": exporter.gerar_parecer_cientifico(state).name,
                 "titulo": titulo,
                 "tema": tema,
                 "status_geral": status_geral,
@@ -596,7 +614,8 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 state,
                 figure_paths=[figura_metodologica] if figura_metodologica else None,
             )
-            registrar_etapa_job(job_id, "MARKDOWN_EXPORT", "COMPLETED", payload={"md_path": str(md_path.resolve())})
+            md_payload = {"md_path": str(md_path.resolve()), "versao": sha256(md_path.read_bytes()).hexdigest()}
+            registrar_etapa_job(job_id, "MARKDOWN_EXPORT", "COMPLETED", payload=md_payload)
 
         docx_path = None
         pdf_path = None
@@ -621,6 +640,13 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 "pdf_path": str(pdf_path.resolve()) if pdf_path else None,
             })
 
+        if status_geral == "HOMOLOGADO_SUCESSO":
+            current_stage = "EXPORT_VALIDATION"
+            if md_payload.get("versao") and md_payload["versao"] != sha256(md_path.read_bytes()).hexdigest():
+                raise ValueError("EXP-01 Markdown alterado após a aprovação.")
+            solicitados = ([docx_path] if req.gerar_docx else []) + ([pdf_path] if req.gerar_pdf else [])
+            await asyncio.to_thread(validar_entrega, md_path, solicitados)
+
         export_validation = None
         validation_payload = steps.get("EXPORT_VALIDATION", {}).get("payload") or {}
         validation_done = steps.get("EXPORT_VALIDATION", {}).get("status") == "COMPLETED" and validation_payload.get("status") != "REPROVADO"
@@ -632,8 +658,11 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 registrar_etapa_job(job_id, "EXPORT_VALIDATION", "RUNNING")
                 export_validation = PdfExportValidator().validar(Path(pdf_path)).model_dump()
                 registrar_etapa_job(job_id, "EXPORT_VALIDATION", "COMPLETED", payload=export_validation)
-            if config.export_validation_strict and export_validation["status"] == "REPROVADO":
-                raise RuntimeError("Falha na validacao estrita da exportacao PDF.")
+            if export_validation["status"] == "REPROVADO":
+                if config.export_validation_strict:
+                    raise RuntimeError("Falha na validacao estrita da exportacao PDF.")
+                if status_geral == "HOMOLOGADO_SUCESSO":
+                    status_geral = "REPROVADO_EXPORTACAO"
 
         job["result"] = {
             "titulo": titulo,
@@ -645,6 +674,7 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
                 "md": md_path.name if md_path and md_path.exists() else None,
                 "docx": docx_path.name if docx_path and docx_path.exists() else None,
                 "pdf": pdf_path.name if pdf_path and pdf_path.exists() else None,
+                "parecer": pipeline_payload.get("parecer"),
                 "figura_metodologia": figura_metodologica.name if figura_metodologica and figura_metodologica.exists() else None,
                 "dossie_md": None,
                 "dossie_pdf": None,
@@ -670,7 +700,7 @@ async def executar_job_geracao(job_id: str, req: GeneratePaperRequest) -> None:
 async def executar_job_melhoria(
     job_id: str,
     arquivo_path: Path,
-    titulo_customizado: Optional[str],
+    titulo_customizado: str | None,
     threshold: float,
     gerar_pdf: bool,
     gerar_docx: bool,
@@ -889,9 +919,9 @@ async def executar_job_traducao(
         job["result"] = {
             "titulo": titulo,
             "tema": tema,
-            "status_geral": "HOMOLOGADO_SUCESSO",
-            "score_medio": 100.0,
-            "homologado": True,
+            "status_geral": "TRADUCAO_PENDENTE_REVISAO",
+            "score_medio": 0.0,
+            "homologado": False,
             "files": {
                 "md": md_path.name if md_path.exists() else None,
                 "docx": docx_path.name if docx_path and docx_path.exists() else None,

@@ -2,46 +2,55 @@ import asyncio
 import logging
 import re
 import uuid
-import httpx
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
-from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, BackgroundTasks, Depends
-from fastapi.responses import HTMLResponse, FileResponse
+import httpx
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    UploadFile,
+)
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src.config import config, model_for
-from src.books_catalog import BooksCatalogService, MAX_PDF_BYTES
-from src.importer import PdfExtractionError
-from src.model_selection import ROLES, apply_model_profile, router as models_router, use_model_preferences
 from src.agents.research_advisor import Consultation, Guidance, advise
-from src.workshop import router as workshop_router
-from src.schemas import TipoDocumentoEnum
+from src.books_catalog import MAX_PDF_BYTES, BooksCatalogService
+from src.config import config, model_for
 from src.exporter import AcademicExporter
-from src.rag_store import RagStore
+from src.importer import PdfExtractionError
 from src.mcp_hub import AcademicMcpHub
+from src.model_selection import ROLES, apply_model_profile, use_model_preferences
+from src.model_selection import router as models_router
+from src.rag_store import RagStore
+from src.schemas import TipoDocumentoEnum
+from src.web_history import listar_historico_output
 from src.web_history import (
-    listar_historico_output,
     resolver_caminho_seguro_output as _resolver_caminho_seguro_output,
 )
 from src.web_jobs import (
     GATE_LABELS,
     GATE_ORDER,
-    JOBS_STORE,
     GenerateBatchRequest,
     GeneratePaperRequest,
     TranslatePaperRequest,
     criar_job,
-    obter_job,
     executar_job_geracao,
     executar_job_melhoria,
     executar_job_traducao,
     listar_etapas_job,
+    obter_job,
     resumir_lote,
     retomar_job,
 )
+from src.workshop import router as workshop_router
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -76,7 +85,7 @@ async def index_page():
     return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
 
 
-async def _obter_creditos_openrouter() -> Dict[str, Any]:
+async def _obter_creditos_openrouter() -> dict[str, Any]:
     """Consulta o saldo real de créditos no endpoint do OpenRouter."""
     if not config.openrouter_api_key:
         return {
@@ -155,15 +164,15 @@ async def get_system_config():
 
 
 class ProviderSettingsRequest(BaseModel):
-    llm_provider: Optional[str] = None
-    gemini_api_key: Optional[str] = None
-    gemini_api_keys: Optional[str] = None
-    openrouter_api_key: Optional[str] = None
-    fallback_gpt_model: Optional[str] = None
-    fallback_deepseek_model: Optional[str] = None
+    llm_provider: str | None = None
+    gemini_api_key: str | None = None
+    gemini_api_keys: str | None = None
+    openrouter_api_key: str | None = None
+    fallback_gpt_model: str | None = None
+    fallback_deepseek_model: str | None = None
 
 
-def _provider_settings_payload() -> Dict[str, Any]:
+def _provider_settings_payload() -> dict[str, Any]:
     primaria = (config.gemini_api_key or "").strip()
     extras = [k for k in config.all_gemini_keys() if k != primaria]
     return {
@@ -188,7 +197,7 @@ def get_provider_settings():
 @app.put("/api/config/providers", dependencies=model_preferences)
 def update_provider_settings(req: ProviderSettingsRequest):
     """Persiste chaves de provedores e modelos de fallback no .env e em memória."""
-    updates: Dict[str, str] = {}
+    updates: dict[str, str] = {}
     if req.llm_provider is not None and req.llm_provider.strip():
         prov = req.llm_provider.strip().lower()
         if prov not in {"gemini", "openrouter"}:
@@ -227,7 +236,7 @@ async def consult_research_advisor(req: Consultation):
         raise HTTPException(502, "O orientador não conseguiu responder. Tente enviar novamente.") from None
 
 
-def _validar_book_id_selecionado(book_id: Optional[str]) -> Optional[str]:
+def _validar_book_id_selecionado(book_id: str | None) -> str | None:
     if not book_id or not book_id.strip():
         return None
     bid = book_id.strip()
@@ -259,7 +268,7 @@ async def upload_book_pdf(
     titulo: str = Form(default="", max_length=240),
     autor: str = Form(default="", max_length=240),
     edicao: str = Form(default="", max_length=120),
-    x_books_upload_token: Optional[str] = Header(default=None),
+    x_books_upload_token: str | None = Header(default=None),
 ):
     """Recebe um PDF, valida formato/legibilidade/duplicidade e inicia ingestão em segundo plano."""
     content = await arquivo.read(MAX_PDF_BYTES + 1)
@@ -395,14 +404,14 @@ async def start_generate_batch(req: GenerateBatchRequest, background_tasks: Back
 @app.post("/api/improve", dependencies=model_preferences)
 async def start_improve_paper(
     background_tasks: BackgroundTasks,
-    arquivo: Optional[UploadFile] = File(None),
-    texto_colado: Optional[str] = Form(None),
-    titulo: Optional[str] = Form(None),
+    arquivo: UploadFile | None = File(None),
+    texto_colado: str | None = Form(None),
+    titulo: str | None = Form(None),
     tipo_documento: TipoDocumentoEnum = Form(TipoDocumentoEnum.ARTIGO_CIENTIFICO),
     threshold: float = Form(85.0),
     gerar_pdf: bool = Form(True),
     gerar_docx: bool = Form(True),
-    perfil_modelos: Optional[str] = Form(None),
+    perfil_modelos: str | None = Form(None),
 ):
     """Inicia um job assíncrono para revisar e aprimorar um paper existente (upload ou texto)."""
     config.ensure_directories()
