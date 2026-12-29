@@ -1711,6 +1711,90 @@
               <li>Confira as fontes originais antes de usar uma referência em uma publicação.</li>
             </ul>
           </article>
+
+          <article class="help-card" style="grid-column: 1 / -1;">
+            <h3>Modelos e chaves usados em cada etapa (Perfil Equilibrado)</h3>
+            <p>A tabela abaixo mostra qual modelo atua em cada etapa na configuração padrão (<strong>Equilibrado</strong>), qual chave de API é utilizada e o motivo da escolha.</p>
+            <div style="overflow-x:auto; margin-top:.75rem;">
+              <table style="width:100%; border-collapse:collapse; font-size:.86rem; text-align:left;">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.28));">
+                    <th style="padding:.55rem .6rem;">Etapa</th>
+                    <th style="padding:.55rem .6rem;">O que faz</th>
+                    <th style="padding:.55rem .6rem;">Modelo (LLM)</th>
+                    <th style="padding:.55rem .6rem;">Chave usada</th>
+                    <th style="padding:.55rem .6rem;">Por quê</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>0. Peça ajuda a IA</strong> (opcional)</td>
+                    <td style="padding:.55rem .6rem;">Ajuda a refinar título, tema e recorte</td>
+                    <td style="padding:.55rem .6rem;"><code>anthropic/claude-opus-5.5</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Alta qualidade editorial para estruturar o problema.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 1 — Epistêmica</strong></td>
+                    <td style="padding:.55rem .6rem;">Formula pergunta e hipótese científica</td>
+                    <td style="padding:.55rem .6rem;"><code>deepseek/deepseek-v4-pro</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Ótimo custo-benefício para planejamento estruturado.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 2 — Bibliográfica</strong></td>
+                    <td style="padding:.55rem .6rem;">Busca artigos web, leis (Planalto), julgados (Nexus/MCP) e livros (Qdrant)</td>
+                    <td style="padding:.55rem .6rem;"><code>deepseek/deepseek-v4-pro</code> (síntese) + <code>gemini-embedding-001</code> (livros)</td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code> + <code>GEMINI_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">OpenRouter sintetiza as fontes; Gemini gera vetores de 768 dimensões para busca nos livros (com fallback lexical se falhar).</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 3 — Metodológica</strong></td>
+                    <td style="padding:.55rem .6rem;">Define método (documental ou jurimetria) e critérios</td>
+                    <td style="padding:.55rem .6rem;"><code>deepseek/deepseek-v4-pro</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Custo baixo e boa precisão para regras metodológicas.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 4 — Redação</strong></td>
+                    <td style="padding:.55rem .6rem;">Planeja matriz de evidências e redige as seções, Resumo e Abstract</td>
+                    <td style="padding:.55rem .6rem;"><code>anthropic/claude-opus-5.5</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Prosa jurídica mais fluida e menor retrabalho na revisão.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 5 — Banca principal</strong></td>
+                    <td style="padding:.55rem .6rem;">Audita citações, leis, julgados e argumentação em todos os lotes</td>
+                    <td style="padding:.55rem .6rem;"><code>openai/gpt-6.3-astra</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Auditor mais rigoroso, com cache explícito de prompt para reduzir custo.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 5 — Contraparecerista</strong></td>
+                    <td style="padding:.55rem .6rem;">Contesta críticas materiais e confere evidências (só entra se houver objeção)</td>
+                    <td style="padding:.55rem .6rem;"><code>google/gemini-4-carbon</code> (raciocínio médio)</td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Fabricante independente da redação e da banca principal.</td>
+                  </tr>
+                  <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+                    <td style="padding:.55rem .6rem;"><strong>Gate 5 — Árbitro</strong></td>
+                    <td style="padding:.55rem .6rem;">Desempata divergências sem ver justificativas do contraparecer</td>
+                    <td style="padding:.55rem .6rem;"><code>deepseek/deepseek-v4-pro</code></td>
+                    <td style="padding:.55rem .6rem;"><code>OPENROUTER_API_KEY</code></td>
+                    <td style="padding:.55rem .6rem;">Quarto fabricante distinto, garantindo arbitragem cega e baixo custo.</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:.55rem .6rem;"><strong>Gate 6 — Homologação e Exportação</strong></td>
+                    <td style="padding:.55rem .6rem;">Confere notas e gera Markdown, DOCX e PDF ABNT</td>
+                    <td style="padding:.55rem .6rem;">Nenhuma LLM (código local determinístico)</td>
+                    <td style="padding:.55rem .6rem;">Nenhuma</td>
+                    <td style="padding:.55rem .6rem;">Mais rápido, custo zero e 100% verificável.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="form-hint" style="margin-top:.65rem;">Regra geral: modelos com <code>/</code> no nome passam pelo <strong>OpenRouter</strong>; modelos sem <code>/</code> e embeddings de livros usam a chave direta do <strong>Gemini</strong>. Você pode personalizar os papéis em <strong>Configurações → Modelos usados nas etapas</strong>.</p>
+          </article>
         </div>
       </section>
 
