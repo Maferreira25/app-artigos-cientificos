@@ -235,6 +235,8 @@ class LlmClient:
                 params = _astra_cache(messages, cache_prefix)
             elif payload["model"] == "anthropic/claude-opus-5.5":
                 params = {}
+            elif payload["model"] == "google/gemini-4-carbon":
+                params = {"temperature": temperature, "reasoning": {"effort": "medium"}}
             else:
                 params = {"temperature": temperature}
             try:
