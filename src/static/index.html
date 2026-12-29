@@ -1552,10 +1552,10 @@
         <div class="status-chip-clean mono" id="corpus-count-text">
           Acervo: consultando…
         </div>
-        <a href="https://openrouter.ai/settings/credits" target="_blank" class="status-chip-clean mono" id="openrouter-credits-pill" style="text-decoration:none;" title="Clique para gerenciar créditos na sua conta OpenRouter">
+        <button type="button" class="status-chip-clean mono" id="openrouter-credits-pill" onclick="openCreditsModal()" title="Consultar saldo disponível e limite mensal da chave OpenRouter">
           <span class="status-dot-green" id="openrouter-dot"></span>
           <span id="openrouter-credits-label">OpenRouter: Verificando...</span>
-        </a>
+        </button>
         <button type="button" class="mode-pill-btn" onclick="switchTab('help')" aria-label="Abrir suporte e ajuda">
           <span aria-hidden="true">?</span>
           <span>Ajuda</span>
@@ -2215,6 +2215,9 @@
             <h3 id="res-box-title" class="res-box-title">Homologação Concluída</h3>
             <p id="res-box-summary" class="res-box-summary"></p>
             <div class="download-actions res-download-links" id="res-download-links"></div>
+            <div style="margin-top:.55rem;">
+              <button type="button" class="btn-dl" id="btn-open-telemetry" onclick="openTelemetryModal()">Ver telemetria e custo (R$)</button>
+            </div>
             <div id="res-sources-summary" class="hidden res-sources-summary"></div>
           </div>
         </aside>
@@ -2968,7 +2971,106 @@
     activePollTimer = setInterval(poll, 1800);
   }
 
+  let _lastJobData = null;
+  let _lastCreditsData = null;
+  function _fmtBrl(usd, rate) {
+    return (Number(usd || 0) * Number(rate || 5.5)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+  async function openCreditsModal() {
+    const modal = document.getElementById("credits-modal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    await refreshCreditsModal();
+  }
+  function closeCreditsModal() {
+    document.getElementById("credits-modal")?.classList.add("hidden");
+  }
+  async function refreshCreditsModal() {
+    const body = document.getElementById("credits-modal-body");
+    if (!body) return;
+    body.innerHTML = "<p>Consultando saldo e limite da chave no OpenRouter…</p>";
+    try {
+      const res = await fetch("/api/credits");
+      const op = await res.json();
+      _lastCreditsData = op;
+      if (op.status === "OFFLINE" || op.status === "ERROR") {
+        body.innerHTML = `<p>${escapeHtml(op.alerta || "Não foi possível consultar os créditos.")}</p>`;
+        return;
+      }
+      const rate = Number(op.usd_brl_rate || 5.5);
+      const eff = Number(op.effective_available_usd ?? op.remaining_credits ?? 0);
+      body.innerHTML = `
+        <table style="width:100%; border-collapse:collapse; font-size:.9rem;">
+          <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Saldo da conta OpenRouter</td><td style="text-align:right; font-weight:600;">US$ ${Number(op.remaining_credits || 0).toFixed(2)} (${_fmtBrl(op.remaining_credits, rate)})</td></tr>
+          <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Total comprado / utilizado</td><td style="text-align:right;">US$ ${Number(op.total_credits || 0).toFixed(2)} / US$ ${Number(op.total_usage || 0).toFixed(2)}</td></tr>
+          <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Limite mensal da chave</td><td style="text-align:right;">${op.key_limit != null ? `US$ ${Number(op.key_limit).toFixed(2)}` : "Sem limite informado"}</td></tr>
+          <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Usado no mês / restante da chave</td><td style="text-align:right;">${op.key_limit_remaining != null ? `US$ ${Number(op.key_usage_monthly || 0).toFixed(2)} / US$ ${Number(op.key_limit_remaining).toFixed(2)}` : "—"}</td></tr>
+          <tr><td style="padding:.6rem 0;"><strong>Disponibilidade efetiva</strong></td><td style="text-align:right; font-size:1.05rem;"><strong>US$ ${eff.toFixed(2)} (${_fmtBrl(eff, rate)})</strong></td></tr>
+        </table>
+        <p class="form-hint" style="margin-top:.6rem;">Cotação de referência: US$ 1,00 = R$ ${rate.toFixed(2)} (configurável via <code>USD_BRL_RATE</code>).</p>
+      `;
+    } catch (err) {
+      body.innerHTML = `<p>Erro ao consultar créditos: ${escapeHtml(err.message)}</p>`;
+    }
+  }
+  function openTelemetryModal() {
+    const modal = document.getElementById("telemetry-modal");
+    const body = document.getElementById("telemetry-modal-body");
+    if (!modal || !body) return;
+    const rate = Number((_lastCreditsData && _lastCreditsData.usd_brl_rate) || 5.5);
+    const entries = (_lastJobData && Array.isArray(_lastJobData.llm_usage)) ? _lastJobData.llm_usage : [];
+    if (!entries.length) {
+      body.innerHTML = "<p>Nenhum consumo de LLM registrado para este trabalho.</p>";
+      modal.classList.remove("hidden");
+      return;
+    }
+    let totalTokens = 0, totalCached = 0, totalUsd = 0, totalSec = 0;
+    const rows = entries.map((e) => {
+      const tk = Number(e.tokens || 0);
+      const ca = Number(e.cached_tokens || 0);
+      const cu = Number(e.cost_usd || 0);
+      const se = Number(e.seconds || 0);
+      totalTokens += tk; totalCached += ca; totalUsd += cu; totalSec += se;
+      return `<tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.16));">
+        <td style="padding:.4rem .5rem;">${escapeHtml(e.stage || "—")}</td>
+        <td style="padding:.4rem .5rem;"><code>${escapeHtml(e.model || e.requested_model || "—")}</code></td>
+        <td style="padding:.4rem .5rem; text-align:right;">${tk ? tk.toLocaleString("pt-BR") : "—"}</td>
+        <td style="padding:.4rem .5rem; text-align:right;">${ca ? ca.toLocaleString("pt-BR") : "—"}</td>
+        <td style="padding:.4rem .5rem; text-align:right;">${e.cost_usd != null ? `US$ ${cu.toFixed(4)} (${_fmtBrl(cu, rate)})` : "—"}</td>
+        <td style="padding:.4rem .5rem; text-align:right;">${se.toFixed(1)}s</td>
+      </tr>`;
+    }).join("");
+    body.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; gap:1rem; margin-bottom:.85rem; font-size:.9rem;">
+        <div><strong>Chamadas:</strong> ${entries.length}</div>
+        <div><strong>Tokens totais:</strong> ${totalTokens.toLocaleString("pt-BR")}</div>
+        <div><strong>Cache lido:</strong> ${totalCached.toLocaleString("pt-BR")}</div>
+        <div><strong>Tempo acumulado:</strong> ${totalSec.toFixed(1)}s</div>
+        <div><strong>Custo total:</strong> US$ ${totalUsd.toFixed(4)} (${_fmtBrl(totalUsd, rate)})</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%; border-collapse:collapse; font-size:.82rem; text-align:left;">
+          <thead><tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.28));">
+            <th style="padding:.4rem .5rem;">Etapa</th>
+            <th style="padding:.4rem .5rem;">Modelo</th>
+            <th style="padding:.4rem .5rem; text-align:right;">Tokens</th>
+            <th style="padding:.4rem .5rem; text-align:right;">Cache</th>
+            <th style="padding:.4rem .5rem; text-align:right;">Custo</th>
+            <th style="padding:.4rem .5rem; text-align:right;">Tempo</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p class="form-hint" style="margin-top:.6rem;">Cotação de referência: US$ 1,00 = R$ ${rate.toFixed(2)}. Valores de chamadas sem custo retornado pelo provedor aparecem como “—”.</p>
+    `;
+    modal.classList.remove("hidden");
+  }
+  function closeTelemetryModal() {
+    document.getElementById("telemetry-modal")?.classList.add("hidden");
+  }
+
   function showJobResult(job) {
+    _lastJobData = job;
     const r = job.result;
     const box = document.getElementById("job-result-box");
     const titleEl = document.getElementById("res-box-title");
@@ -3359,5 +3461,29 @@
   addBatchItem();
   loadSystemConfig();
 </script>
+
+<div id="credits-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="credits-modal-title" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:1rem;">
+  <div class="card-workspace" style="max-width:540px;width:100%;padding:1.25rem;border-radius:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
+      <h3 id="credits-modal-title" style="margin:0;">Saldo e Limite — OpenRouter</h3>
+      <button type="button" class="btn-dl" onclick="closeCreditsModal()" aria-label="Fechar saldo">Fechar</button>
+    </div>
+    <div id="credits-modal-body"><p>Clique em Atualizar para consultar.</p></div>
+    <div style="display:flex;gap:.5rem;margin-top:1rem;justify-content:flex-end;">
+      <button type="button" class="btn-dl" onclick="refreshCreditsModal()">Atualizar saldo</button>
+      <a href="https://openrouter.ai/settings/credits" target="_blank" class="btn-dl" style="text-decoration:none;">Abrir painel OpenRouter</a>
+    </div>
+  </div>
+</div>
+
+<div id="telemetry-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="telemetry-modal-title" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:1rem;">
+  <div class="card-workspace" style="max-width:780px;width:100%;padding:1.25rem;border-radius:12px;max-height:85vh;overflow-y:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
+      <h3 id="telemetry-modal-title" style="margin:0;">Telemetria de Tokens e Custo (R$)</h3>
+      <button type="button" class="btn-dl" onclick="closeTelemetryModal()" aria-label="Fechar telemetria">Fechar</button>
+    </div>
+    <div id="telemetry-modal-body"><p>Nenhuma telemetria carregada ainda.</p></div>
+  </div>
+</div>
 </body>
 </html>

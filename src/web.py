@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -98,14 +99,31 @@ async def _obter_creditos_openrouter() -> dict[str, Any]:
         }
     try:
         headers = {"Authorization": f"Bearer {config.openrouter_api_key}"}
+        usd_brl_rate = float(os.getenv("USD_BRL_RATE", "5.50") or "5.50")
         async with httpx.AsyncClient(timeout=4.0) as client:
-            resp = await client.get("https://openrouter.ai/api/v1/credits", headers=headers)
-            if resp.status_code == 200:
+            resp, key_resp = await asyncio.gather(
+                client.get("https://openrouter.ai/api/v1/credits", headers=headers),
+                client.get("https://openrouter.ai/api/v1/key", headers=headers),
+                return_exceptions=True,
+            )
+            if not isinstance(resp, Exception) and resp.status_code == 200:
                 data = resp.json().get("data", {})
                 total = float(data.get("total_credits", 0.0))
                 usage = float(data.get("total_usage", 0.0))
                 remaining = max(0.0, round(total - usage, 2))
-                necessita_recarga = remaining < 1.50
+                key_limit = None
+                key_usage_monthly = None
+                key_limit_remaining = None
+                if not isinstance(key_resp, Exception) and key_resp.status_code == 200:
+                    kdata = key_resp.json().get("data", {})
+                    if isinstance(kdata.get("limit"), (int, float)):
+                        key_limit = round(float(kdata["limit"]), 2)
+                    if isinstance(kdata.get("usage_monthly"), (int, float)):
+                        key_usage_monthly = round(float(kdata["usage_monthly"]), 2)
+                    if isinstance(kdata.get("limit_remaining"), (int, float)):
+                        key_limit_remaining = max(0.0, round(float(kdata["limit_remaining"]), 2))
+                effective = remaining if key_limit_remaining is None else min(remaining, key_limit_remaining)
+                necessita_recarga = effective < 1.50
                 alerta = (
                     "Créditos do OpenRouter baixos ou esgotados! Recarregue sua conta para evitar interrupção."
                     if necessita_recarga else None
@@ -115,13 +133,20 @@ async def _obter_creditos_openrouter() -> dict[str, Any]:
                     "total_credits": total,
                     "total_usage": usage,
                     "remaining_credits": remaining,
+                    "key_limit": key_limit,
+                    "key_usage_monthly": key_usage_monthly,
+                    "key_limit_remaining": key_limit_remaining,
+                    "effective_available_usd": round(effective, 2),
+                    "usd_brl_rate": usd_brl_rate,
+                    "effective_available_brl": round(effective * usd_brl_rate, 2),
                     "alerta": alerta,
                     "necessita_recarga": necessita_recarga,
                 }
+            status_code = resp.status_code if not isinstance(resp, Exception) else "ERR"
             return {
                 "status": "ERROR",
                 "remaining_credits": 0.0,
-                "alerta": f"Falha ao checar créditos (HTTP {resp.status_code})",
+                "alerta": f"Falha ao checar créditos (HTTP {status_code})",
                 "necessita_recarga": False,
             }
     except Exception as e:

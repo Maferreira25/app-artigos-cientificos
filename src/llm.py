@@ -54,8 +54,6 @@ def _openrouter_usage(data, model):
         return value if type(value) is int and value >= 0 else None
 
     result = {"model": data.get("model") or model, "tokens": count(usage.get("total_tokens"))}
-    if model not in ASTRA_CACHE_MODELS:
-        return result
     cost = usage.get("cost")
     if type(cost) in (int, float) and 0 <= cost < math.inf:
         result["cost_usd"] = cost
