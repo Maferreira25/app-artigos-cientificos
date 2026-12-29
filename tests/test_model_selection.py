@@ -123,7 +123,7 @@ async def test_model_profiles_applied_per_request_in_generate_and_improve(tmp_pa
         r3 = await api.post("/api/generate", json={"titulo": "Pesquisa X", "tema": "Direito Digital", "perfil_modelos": "equilibrado"})
         assert r3.is_success
     assert captured[2] == ("gen", "anthropic/claude-opus-5.5", "openai/gpt-6.3-astra", "deepseek/deepseek-v4-pro")
-    assert model_selection.MODEL_PROFILES["equilibrado"]["counter_review"] == "google/gemini-4-carbon"
+    assert model_selection.MODEL_PROFILES["equilibrado"]["counter_review"] == "google/gemini-3.5-flash"
     assert model_selection.MODEL_PROFILES["equilibrado"]["arbiter"] == "deepseek/deepseek-v4-pro"
     assert "openai/gpt-6.3-astra" in model_selection.QUALITIES
     assert captured[0] == ("gen", "anthropic/claude-fable-5.2", "openai/gpt-5.4", "anthropic/claude-opus-5.5")

@@ -39,7 +39,7 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "methodology": "deepseek/deepseek-v4-pro",
         "writer": "anthropic/claude-opus-5.5",
         "defense": ASTRA_MODEL,
-        "counter_review": "google/gemini-4-carbon",
+        "counter_review": "google/gemini-3.5-flash",
         "arbiter": "deepseek/deepseek-v4-pro",
     },
     "maximo": {
