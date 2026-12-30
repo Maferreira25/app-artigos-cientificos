@@ -135,7 +135,7 @@ def test_batch_panel_submits_and_renders_aggregated_progress():
             page.locator("#side-btn-help").click()
             expect(page.locator("#help-heading")).to_be_visible()
             expect(page.locator("#main-workbench-grid")).to_be_hidden()
-            page.locator("#tab-btn-new").click()
+            page.locator("#side-btn-new").click()
             expect(page.locator("#main-workbench-grid")).to_be_visible()
             accessibility = page.evaluate("""
                 () => {
@@ -157,7 +157,7 @@ def test_batch_panel_submits_and_renders_aggregated_progress():
             """)
             assert accessibility["lang"] == "pt-BR"
             assert accessibility["interactive"] == []
-            page.locator("#tab-btn-history").click()
+            page.locator("#side-btn-batch").click()
             assert page.locator("#batch-panel").is_visible()
             assert page.locator("[data-batch-item]").count() == 2
 

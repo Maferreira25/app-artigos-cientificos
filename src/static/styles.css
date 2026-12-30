@@ -30,7 +30,7 @@
 .book-upload-panel,
 .form-group-boxed {
   padding: 1.15rem 1.25rem;
-  border: 1.5px solid #64748b;
+  border: 1px solid #94a3b8;
   border-radius: 10px;
   gap: 0.85rem;
 }
@@ -65,7 +65,7 @@
 }
 
 .improve-dropzone {
-  border: 2px solid #64748b;
+  border: 1.5px solid #94a3b8;
   border-radius: 8px;
   padding: 1.5rem;
   text-align: center;

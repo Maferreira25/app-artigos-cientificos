@@ -47,6 +47,7 @@ from src.web_jobs import (
     executar_job_melhoria,
     executar_job_traducao,
     listar_etapas_job,
+    listar_jobs,
     obter_job,
     resumir_lote,
     retomar_job,
@@ -556,6 +557,196 @@ async def translate_output_paper(req: TranslatePaperRequest, background_tasks: B
     )
     background_tasks.add_task(executar_job_traducao, job_id, req, target)
     return {"job_id": job_id, "status": "QUEUED"}
+
+
+@app.get("/api/telemetry")
+async def get_telemetry():
+    """Retorna histórico de telemetria agrupado por artigo e por gate, com totais em US$ e R$."""
+    import json as _json
+    from datetime import datetime as _dt
+
+    usd_brl_rate = float(os.getenv("USD_BRL_RATE", "5.50") or "5.50")
+    jobs_out: list[dict[str, Any]] = []
+    grand = {"jobs": 0, "calls": 0, "tokens": 0, "cached_tokens": 0, "cost_usd": 0.0, "seconds": 0.0}
+
+    def _add_job_record(
+        job_id: str,
+        titulo: str,
+        mode: str | None,
+        status: str | None,
+        created_at: str | None,
+        perfil: str,
+        entries: list[dict[str, Any]],
+    ) -> None:
+        by_stage: dict[str, dict[str, Any]] = {}
+        total_calls = total_tokens = total_cached = 0
+        total_cost_usd = total_seconds = 0.0
+
+        for e in entries:
+            if not isinstance(e, dict):
+                continue
+            stage = str(e.get("stage") or "geral")
+            model = str(e.get("model") or e.get("requested_model") or "")
+            tk = int(e.get("tokens") or 0)
+            ca = int(e.get("cached_tokens") or 0)
+            cu = float(e.get("cost_usd") or 0.0)
+            se = float(e.get("seconds") or 0.0)
+
+            bucket = by_stage.setdefault(stage, {
+                "stage": stage,
+                "models": [],
+                "calls": 0,
+                "tokens": 0,
+                "cached_tokens": 0,
+                "cost_usd": 0.0,
+                "seconds": 0.0,
+            })
+            if model and model not in bucket["models"]:
+                bucket["models"].append(model)
+            bucket["calls"] += 1
+            bucket["tokens"] += tk
+            bucket["cached_tokens"] += ca
+            bucket["cost_usd"] += cu
+            bucket["seconds"] += se
+
+            total_calls += 1
+            total_tokens += tk
+            total_cached += ca
+            total_cost_usd += cu
+            total_seconds += se
+
+        gates_list = [
+            {
+                **b,
+                "cost_usd": round(b["cost_usd"], 6),
+                "cost_brl": round(b["cost_usd"] * usd_brl_rate, 4),
+                "seconds": round(b["seconds"], 2),
+            }
+            for b in by_stage.values()
+        ]
+        jobs_out.append({
+            "job_id": job_id,
+            "titulo": titulo,
+            "mode": mode,
+            "status": status,
+            "created_at": created_at,
+            "perfil_modelos": perfil,
+            "gates": gates_list,
+            "total_calls": total_calls,
+            "total_tokens": total_tokens,
+            "total_cached_tokens": total_cached,
+            "total_cost_usd": round(total_cost_usd, 6),
+            "total_cost_brl": round(total_cost_usd * usd_brl_rate, 4),
+            "total_seconds": round(total_seconds, 2),
+        })
+        grand["jobs"] += 1
+        grand["calls"] += total_calls
+        grand["tokens"] += total_tokens
+        grand["cached_tokens"] += total_cached
+        grand["cost_usd"] += total_cost_usd
+        grand["seconds"] += total_seconds
+
+    for job in listar_jobs():
+        entries = job.get("llm_usage") or []
+        if not isinstance(entries, list) or not entries:
+            continue
+        req_payload = job.get("request_payload") or {}
+        req_data = req_payload.get("request") if isinstance(req_payload, dict) else {}
+        titulo = (
+            (job.get("result") or {}).get("titulo")
+            or (req_data or {}).get("titulo")
+            or job.get("titulo")
+            or job.get("job_id")
+        )
+        _add_job_record(
+            job_id=str(job.get("job_id") or ""),
+            titulo=str(titulo),
+            mode=job.get("mode"),
+            status=job.get("status"),
+            created_at=job.get("created_at"),
+            perfil=str((req_data or {}).get("perfil_modelos") or ""),
+            entries=entries,
+        )
+
+    # Inclui telemetria auditada dos pilotos salvos em output/ (consumo.json / consumo-gate5.json)
+    output_dir = Path(config.output_dir)
+    if output_dir.exists():
+        for pilot_dir in sorted(output_dir.glob("piloto-cientifico-*"), reverse=True):
+            consumo_files = [
+                (pilot_dir / "consumo.json", False),
+                (pilot_dir / "consumo-gate5.json", True),
+            ]
+            pilot_entries: list[dict[str, Any]] = []
+            latest_mtime = 0.0
+            for cfile, is_g5 in consumo_files:
+                if not cfile.exists():
+                    continue
+                try:
+                    latest_mtime = max(latest_mtime, cfile.stat().st_mtime)
+                    raw = _json.loads(cfile.read_text(encoding="utf-8"))
+                    if not isinstance(raw, list):
+                        continue
+                    for item in raw:
+                        if not isinstance(item, dict):
+                            continue
+                        modelo = str(item.get("confirmado") or item.get("model") or "")
+                        entrada = int(item.get("entrada") or 0)
+                        saida = int(item.get("saida") or 0)
+                        cache = int(item.get("cache") or 0)
+                        try:
+                            cost = float(item.get("cost") or 0.0)
+                        except (TypeError, ValueError):
+                            cost = 0.0
+                        if is_g5:
+                            stage = "Gate 5 — Revalidação Banca"
+                        elif "claude" in modelo:
+                            stage = "Gate 4 — Redação"
+                        elif "gpt-" in modelo:
+                            stage = "Gate 5 — Banca principal"
+                        elif "gemini" in modelo:
+                            stage = "Gate 5 — Contraparecerista"
+                        elif "deepseek" in modelo:
+                            stage = "Gates 1–3 / Árbitro"
+                        else:
+                            stage = "Execução LLM"
+                        pilot_entries.append({
+                            "stage": stage,
+                            "model": modelo,
+                            "tokens": entrada + saida,
+                            "cached_tokens": cache,
+                            "cost_usd": cost,
+                            "seconds": 0.0,
+                        })
+                except Exception:
+                    continue
+            if not pilot_entries:
+                continue
+            titulo = pilot_dir.name
+            status = "COMPLETED"
+            diag_path = pilot_dir / "diagnostico.json"
+            if diag_path.exists():
+                try:
+                    diag = _json.loads(diag_path.read_text(encoding="utf-8"))
+                    titulo = str(diag.get("titulo") or titulo)
+                    status = str(diag.get("status_geral") or status)
+                except Exception:
+                    pass
+            created_iso = _dt.fromtimestamp(latest_mtime).isoformat() if latest_mtime else None
+            _add_job_record(
+                job_id=pilot_dir.name,
+                titulo=titulo,
+                mode="PILOTO",
+                status=status,
+                created_at=created_iso,
+                perfil="piloto auditado",
+                entries=pilot_entries,
+            )
+
+    grand["cost_usd"] = round(grand["cost_usd"], 6)
+    grand["cost_brl"] = round(grand["cost_usd"] * usd_brl_rate, 4)
+    grand["seconds"] = round(grand["seconds"], 2)
+
+    return {"usd_brl_rate": usd_brl_rate, "totals": grand, "jobs": jobs_out}
 
 
 @app.get("/api/history")
