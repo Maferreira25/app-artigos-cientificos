@@ -3,14 +3,14 @@
 .flex-row-wrap-gap-sm { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .flex-row-gap-sm { display: flex; gap: 0.5rem; align-items: center; }
 .flex-row-gap-xs { display: flex; gap: 0.4rem; }
-.flex-row-between-center { display: flex; justify-content: space-between; align-items: center; }
-.flex-row-between-start { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.flex-row-between-center { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.flex-row-between-start { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.65rem 1rem; }
 .flex-col-gap-sm { display: flex; flex-direction: column; gap: 0.5rem; }
 .flex-col-gap-md { display: flex; flex-direction: column; gap: 0.75rem; }
 .flex-col-gap-xs { display: flex; flex-direction: column; gap: 0.3rem; }
 .flex-col-gap-batch { display: flex; flex-direction: column; gap: 0.55rem; }
 
-.book-search-field { flex: 1; min-width: 200px; }
+.book-search-field { flex: 1; min-width: min(100%, 200px); }
 .book-selected-badge {
   margin-top: 0.45rem;
   padding: 0.5rem 0.75rem;
@@ -35,7 +35,7 @@
 .book-upload-label { margin-bottom: 0.4rem; }
 .book-upload-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
@@ -114,5 +114,5 @@
 }
 
 .modal-reader-books { max-width: 760px; }
-.books-search-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.books-search-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 .books-pagination-row { margin-top: 0.85rem; }

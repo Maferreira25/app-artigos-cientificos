@@ -2,6 +2,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: .6rem;
 }
 #open-advisor { flex-shrink: 0; }
@@ -17,7 +18,7 @@
 #advisor[open] { display: flex; flex-direction: column; }
 #advisor::backdrop { background: rgba(15, 23, 42, .65); }
 #advisor h2 { font-size: 1.2rem; }
-.advisor-scroll { overflow: auto; padding: 1.25rem; overflow-wrap: anywhere; }
+.advisor-scroll { overflow: auto; padding: clamp(0.85rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
 #advisor dt { font-weight: 700; margin-top: .7rem; }
 #advisor dl { margin-bottom: 1rem; }
 #advisor-log p, #advisor-preview {

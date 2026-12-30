@@ -136,6 +136,7 @@
       color: var(--ink);
       background-color: var(--bg);
       -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
     }
 
     /* Container Global em Grid com Barra Lateral */
@@ -143,6 +144,8 @@
       display: flex;
       min-height: 100vh;
       width: 100%;
+      min-width: 0;
+      overflow-x: clip;
     }
 
     /* ==========================================================================
@@ -310,20 +313,22 @@
 
     /* Topbar Superior Limpa (Sem card preto estufado) */
     .topbar-clean {
-      padding: 1rem 2rem;
+      padding: 0.9rem clamp(1rem, 2.5vw, 2rem);
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1.5rem;
+      gap: 0.85rem 1.5rem;
       flex-wrap: wrap;
     }
 
     .topbar-title-group {
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 0.85rem;
+      min-width: 0;
+      flex: 1 1 240px;
     }
 
     .topbar-divider {
@@ -331,6 +336,7 @@
       height: 28px;
       background: var(--gold);
       border-radius: 10px;
+      flex-shrink: 0;
     }
 
     .topbar-main-title {
@@ -340,12 +346,14 @@
       color: var(--ink);
       text-transform: uppercase;
       line-height: 1.2;
+      overflow-wrap: break-word;
     }
 
     .topbar-sub {
       font-size: 0.75rem;
       color: var(--muted);
       font-weight: 500;
+      overflow-wrap: break-word;
     }
 
     .topbar-pills {
@@ -402,8 +410,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
-      padding: 0.75rem 2rem;
+      flex-wrap: wrap;
+      gap: 0.75rem 1rem;
+      padding: 0.75rem clamp(1rem, 2.5vw, 2rem);
       background: #fef2f2;
       border-bottom: 2px solid #ef4444;
       color: #991b1b;
@@ -454,12 +463,13 @@
     .workbench-container {
       max-width: 1480px;
       width: 100%;
+      min-width: 0;
       margin: 0 auto;
-      padding: 1.75rem 2rem;
+      padding: clamp(0.9rem, 2.2vw, 1.75rem) clamp(0.85rem, 2.5vw, 2rem);
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: clamp(1rem, 2vw, 1.5rem);
     }
 
     /* Modo Switcher Superior (Abas Pílula) */
@@ -476,8 +486,11 @@
       gap: 0.5rem;
       padding: 0.55rem 1.1rem;
       border-radius: 10px;
+      font-family: var(--font-sans);
       font-size: 0.85rem;
       font-weight: 600;
+      line-height: 1.25;
+      text-decoration: none;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--ink-secondary);
@@ -509,24 +522,76 @@
     /* Grid de Duas Colunas Alinhadas */
     .workbench-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(380px, 0.95fr);
-      gap: 1.75rem;
+      grid-template-columns: minmax(0, 1.25fr) minmax(min(100%, 340px), 0.95fr);
+      gap: clamp(1rem, 2vw, 1.75rem);
       align-items: stretch;
+      min-width: 0;
     }
 
-    @media (max-width: 1100px) {
+    @media (max-width: 1180px) {
       .app-layout {
         flex-direction: column;
       }
       .sidebar {
         width: 100%;
+        min-width: 0;
         height: auto;
         position: relative;
         border-right: none;
         border-bottom: 1px solid var(--sidebar-border);
+        padding: 0.85rem clamp(0.85rem, 2.5vw, 1.5rem);
+        gap: 0.75rem;
+      }
+      .sidebar-top {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      .sidebar-brand {
+        flex-direction: row;
+        text-align: left;
+        justify-content: flex-start;
+        gap: 0.75rem;
+        padding-bottom: 0.65rem;
+        margin-bottom: 0;
+      }
+      .sidebar-logo {
+        width: 40px;
+        height: 40px;
+        margin-bottom: 0;
+      }
+      .sidebar-badge {
+        margin-top: 0;
+        margin-left: auto;
+      }
+      .sidebar-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+      .sidebar-link {
+        width: auto;
+        flex: 1 1 auto;
+        justify-content: center;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8rem;
+      }
+      .sidebar-footer {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-top: 0.65rem;
+      }
+      .sidebar-chip {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+      .sidebar-theme-btn {
+        width: auto;
+        flex: 1 1 auto;
       }
       .workbench-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -538,6 +603,35 @@
       .batch-row .batch-topic {
         grid-column: span 2;
       }
+      .btn-submit-hero {
+        max-width: 100%;
+      }
+      .modal-header,
+      .modal-gate-row,
+      .modal-setting-row {
+        flex-wrap: wrap;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .sidebar-badge {
+        display: none;
+      }
+      .mode-pill-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8rem;
+      }
+      .timeline-item {
+        flex-wrap: wrap;
+      }
+      .timeline-right {
+        margin-left: auto;
+      }
+      .stepper-label {
+        font-size: 0.62rem;
+      }
     }
 
     /* ==========================================================================
@@ -547,23 +641,25 @@
       background: var(--surface);
       border: 1px solid var(--card-border);
       border-radius: 12px;
-      padding: 1.5rem 1.75rem;
+      padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.2vw, 1.75rem);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
       display: flex;
       flex-direction: column;
       gap: 1.25rem;
+      min-width: 0;
     }
 
     /* Banner Azul Royal Estilizado com Emblema Dourado Qualis A */
     .hero-banner-blue {
       background: linear-gradient(135deg, #002d6b 0%, #004b99 100%);
       border-radius: 10px;
-      padding: 1.25rem 1.5rem;
+      padding: clamp(1rem, 2vw, 1.25rem) clamp(1rem, 2.2vw, 1.5rem);
       color: #ffffff;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1.25rem;
+      flex-wrap: wrap;
+      gap: 1rem 1.25rem;
       box-shadow: 0 4px 14px rgba(0, 45, 107, 0.2);
     }
 
@@ -571,6 +667,8 @@
       display: flex;
       align-items: flex-start;
       gap: 1rem;
+      min-width: 0;
+      flex: 1 1 240px;
     }
 
     .hero-icon-box {
@@ -651,6 +749,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.45rem;
+      min-width: 0;
     }
 
     .form-label {
@@ -660,7 +759,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.5rem;
     }
 
     .label-with-icon {
@@ -713,7 +813,7 @@
     /* Seletor de Tipo de Documento em Cards */
     .doctype-selector {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
       gap: 0.75rem;
     }
 
@@ -731,6 +831,7 @@
       -webkit-user-select: none;
       user-select: none;
       transition: all 140ms ease;
+      min-width: 0;
     }
 
     .doctype-option:hover {
@@ -757,6 +858,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.2rem;
+      min-width: 0;
     }
 
     .doctype-title {
@@ -764,8 +866,15 @@
       font-weight: 800;
       color: var(--ink);
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 0.4rem;
+    }
+
+    .doctype-title svg {
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+      margin-top: 0.15rem;
     }
 
     .doctype-desc {
@@ -893,19 +1002,21 @@
       background: var(--surface);
       border: 1px solid var(--card-border);
       border-radius: 12px;
-      padding: 1.5rem 1.75rem;
+      padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.2vw, 1.75rem);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
       display: flex;
       flex-direction: column;
       gap: 1.25rem;
       height: 100%;
+      min-width: 0;
     }
 
     .monitor-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      flex-wrap: wrap;
+      gap: 0.65rem 0.9rem;
       padding-bottom: 0.85rem;
       border-bottom: 1px solid var(--border);
     }
@@ -914,6 +1025,8 @@
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      min-width: 0;
+      flex: 1 1 200px;
     }
 
     .monitor-icon-badge {
@@ -932,20 +1045,24 @@
       stroke: #60a5fa;
     }
 
+    .monitor-titles {
+      min-width: 0;
+      flex: 1;
+    }
+
     .monitor-titles h2 {
       font-size: clamp(0.92rem, 1.1vw, 1.05rem);
       font-weight: 800;
       color: var(--ink);
-      line-height: 1.2;
-      white-space: nowrap;
+      line-height: 1.25;
+      overflow-wrap: break-word;
     }
 
     .monitor-titles p {
       font-size: 0.72rem;
       color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      line-height: 1.35;
+      overflow-wrap: break-word;
     }
 
     .monitor-status-pill {
@@ -1135,6 +1252,7 @@
       font-family: var(--font-mono);
       font-size: 0.68rem;
       color: var(--muted);
+      overflow-wrap: anywhere;
     }
 
     .timeline-right {
@@ -1217,7 +1335,7 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 1.5rem;
+      padding: clamp(0.5rem, 2vw, 1.5rem);
     }
 
     .modal-backdrop.open {
@@ -1231,6 +1349,7 @@
       max-width: 900px;
       width: 100%;
       max-height: 85vh;
+      max-height: 92dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1361,8 +1480,9 @@
       background: var(--surface);
       border: 1px solid var(--card-border);
       border-radius: 10px;
-      padding: 1.5rem 1.75rem;
+      padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.2vw, 1.75rem);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      min-width: 0;
     }
 
     .help-intro {
@@ -1396,7 +1516,7 @@
 
     .help-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
       gap: 0.85rem;
     }
 
@@ -1405,6 +1525,8 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 1rem;
+      min-width: 0;
+      overflow-wrap: break-word;
     }
 
     .help-card h3 {
@@ -1610,7 +1732,23 @@
           <p>Esta página explica, em linguagem simples, o que cada parte do sistema faz. Volte aqui sempre que tiver dúvida sobre uma opção, um botão ou um resultado.</p>
         </div>
         <div class="help-grid">
-          <article class="help-card"><h3>Oficina com meus documentos</h3><p>Escolha os PDFs que podem ser usados. Compare as fontes e clique em uma referência para conferir a página. Aprove um plano, cole ou escreva uma seção e compare as versões antes de baixar o manuscrito.</p></article>
+          <article class="help-card">
+            <h3>Oficina com meus documentos</h3>
+            <p>Espaço de escrita e revisão controlada que trabalha <strong>exclusivamente com os seus PDFs</strong> — ideal quando você quer total controle sobre quais fontes entram no texto e conferir cada citação na página original.</p>
+            <h4>Para que serve</h4>
+            <ul>
+              <li>Evita que a IA misture fontes externas que você não escolheu.</li>
+              <li>Permite comparar fontes, conferir trechos por página e manter histórico de versões de cada seção.</li>
+            </ul>
+            <h4>Como usar</h4>
+            <ul>
+              <li><strong>1. Criar trabalho:</strong> informe o tema e envie até <strong>6 PDFs com texto selecionável</strong> (somando até 12 MB). Se quiser revisar um texto pronto, escolha-o em <em>Manuscrito do acervo para revisar</em>.</li>
+              <li><strong>2. Conferir fontes:</strong> selecione o documento e a página para ler o trecho exato ou baixar o PDF original.</li>
+              <li><strong>3. Comparar e planejar:</strong> clique em <strong>Comparar fontes</strong> para montar a matriz e, se desejar, peça um plano de seções e ajuste os títulos antes de aprovar.</li>
+              <li><strong>4. Escrever e revisar:</strong> adicione ou cole seções, envie orientações de melhoria, compare a versão atual com a anterior e restaure qualquer versão antiga quando precisar.</li>
+              <li><strong>5. Conferir e baixar:</strong> use <strong>Avaliar método e conferir números</strong> e depois clique em <strong>Aprovar e baixar manuscrito em Markdown</strong>.</li>
+            </ul>
+          </article>
           <article class="help-card">
             <h3>Gerar Paper / Tese</h3>
             <p>Cria um trabalho novo a partir de um título, um tema e uma orientação inicial.</p>
@@ -3000,6 +3138,7 @@
       const rate = Number(op.usd_brl_rate || 5.5);
       const eff = Number(op.effective_available_usd ?? op.remaining_credits ?? 0);
       body.innerHTML = `
+        <div style="overflow-x:auto;">
         <table style="width:100%; border-collapse:collapse; font-size:.9rem;">
           <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Saldo da conta OpenRouter</td><td style="text-align:right; font-weight:600;">US$ ${Number(op.remaining_credits || 0).toFixed(2)} (${_fmtBrl(op.remaining_credits, rate)})</td></tr>
           <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Total comprado / utilizado</td><td style="text-align:right;">US$ ${Number(op.total_credits || 0).toFixed(2)} / US$ ${Number(op.total_usage || 0).toFixed(2)}</td></tr>
@@ -3007,6 +3146,7 @@
           <tr style="border-bottom:1px solid var(--border-soft, rgba(128,128,128,.2));"><td style="padding:.45rem 0;">Usado no mês / restante da chave</td><td style="text-align:right;">${op.key_limit_remaining != null ? `US$ ${Number(op.key_usage_monthly || 0).toFixed(2)} / US$ ${Number(op.key_limit_remaining).toFixed(2)}` : "—"}</td></tr>
           <tr><td style="padding:.6rem 0;"><strong>Disponibilidade efetiva</strong></td><td style="text-align:right; font-size:1.05rem;"><strong>US$ ${eff.toFixed(2)} (${_fmtBrl(eff, rate)})</strong></td></tr>
         </table>
+        </div>
         <p class="form-hint" style="margin-top:.6rem;">Cotação de referência: US$ 1,00 = R$ ${rate.toFixed(2)} (configurável via <code>USD_BRL_RATE</code>).</p>
       `;
     } catch (err) {
