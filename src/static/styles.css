@@ -27,17 +27,30 @@
   overflow: auto;
   background: var(--surface);
 }
-.book-upload-panel {
-  padding: 0.85rem;
-  border: 1px dashed var(--border);
+.book-upload-panel,
+.form-group-boxed {
+  padding: 1.15rem 1.25rem;
+  border: 1.5px solid #64748b;
   border-radius: 10px;
+  gap: 0.85rem;
 }
-.book-upload-label { margin-bottom: 0.4rem; }
+[data-theme="dark"] .book-upload-panel,
+[data-theme="dark"] .form-group-boxed {
+  border-color: #64748b;
+}
+#user-refs-panel {
+  flex: 1;
+}
+#user-ref-trecho {
+  flex: 1;
+  min-height: 7.5rem;
+}
+.book-upload-label { margin-bottom: 0.15rem; }
 .book-upload-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: 0.8rem 0.75rem;
+  margin-bottom: 0.1rem;
 }
 .status-text-sm { font-size: 0.78rem; color: var(--ink-secondary); }
 .status-text-md { font-size: 0.8rem; color: var(--ink-secondary); }
@@ -52,12 +65,15 @@
 }
 
 .improve-dropzone {
-  border: 2px dashed var(--border);
+  border: 2px solid #64748b;
   border-radius: 8px;
   padding: 1.5rem;
   text-align: center;
   cursor: pointer;
   background: var(--surface-card);
+}
+[data-theme="dark"] .improve-dropzone {
+  border-color: #64748b;
 }
 .dropzone-title { font-weight: 700; font-size: 0.9rem; }
 .dropzone-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }

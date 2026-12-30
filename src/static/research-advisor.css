@@ -8,17 +8,58 @@
 #open-advisor { flex-shrink: 0; }
 #advisor {
   margin: auto;
-  width: min(44rem, 95vw);
-  max-height: 92dvh;
+  width: min(58rem, 95vw);
+  min-height: min(46rem, 90dvh);
+  max-height: 94dvh;
   border: 1px solid var(--border);
   border-radius: 12px;
   color: var(--ink);
   background: var(--surface);
+  overflow: hidden;
+}
+#advisor.fullscreen {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+}
+.advisor-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 #advisor[open] { display: flex; flex-direction: column; }
 #advisor::backdrop { background: rgba(15, 23, 42, .65); }
-#advisor h2 { font-size: 1.2rem; }
-.advisor-scroll { overflow: auto; padding: clamp(0.85rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
+#advisor .modal-header {
+  padding: 0.65rem 1.25rem;
+  background: linear-gradient(135deg, #091322 0%, #0f2a52 55%, #003882 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+#advisor h2 { font-size: 1.08rem; color: #ffffff; }
+#advisor .modal-header .btn-dl {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  padding: 0.35rem 0.75rem;
+}
+#advisor .modal-header .btn-dl:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+body:has(#advisor[open]),
+body:has(.modal-backdrop.open) {
+  overflow: hidden;
+}
+.advisor-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; padding: clamp(0.95rem, 2vw, 1.35rem); overflow-wrap: anywhere; }
+.advisor-scroll p,
+.advisor-scroll dd {
+  text-align: justify;
+  hyphens: auto;
+}
 #advisor dt { font-weight: 700; margin-top: .7rem; }
 #advisor dl { margin-bottom: 1rem; }
 #advisor-log p, #advisor-preview {
@@ -29,7 +70,8 @@
   margin-top: .75rem;
 }
 #advisor-log .student { background: var(--primary-tint); margin-left: 1.5rem; }
-#advisor-form { border-top: 1px solid var(--border); padding: .8rem 1.25rem; }
+#advisor-form { border-top: 1px solid var(--border); padding: .85rem 1.25rem; }
+#advisor-form textarea { min-height: 5.25rem; resize: vertical; }
 .advisor-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: .4rem; }
 #advisor-status { margin-right: auto; font-size: .85rem; }
 #advisor-preview button { margin-top: .75rem; }

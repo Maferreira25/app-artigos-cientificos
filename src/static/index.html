@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
   <style>
     /* ==========================================================================
        STRICTOSENSU ENTERPRISE ACADEMIC THEME
@@ -430,7 +430,22 @@
     .openrouter-alert-content {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.7rem;
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+
+    .openrouter-alert-text {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+      line-height: 1.4;
+    }
+
+    .openrouter-alert-msg {
+      font-weight: 400;
+      white-space: pre-line;
     }
 
     .openrouter-alert-icon {
@@ -442,6 +457,7 @@
       display: inline-flex;
       align-items: center;
       gap: 0.4rem;
+      flex-shrink: 0;
       background: #dc2626;
       color: #ffffff !important;
       padding: 0.4rem 0.9rem;
@@ -533,12 +549,19 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1.05rem 1.35rem;
-      align-items: start;
+      align-items: stretch;
       min-width: 0;
     }
 
-    .form-two-col-grid > .form-group {
+    .form-two-col-grid > .form-group,
+    .form-col-stack {
       min-width: 0;
+    }
+
+    .form-col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.05rem;
     }
 
     .form-span-full {
@@ -1558,8 +1581,130 @@
 
     .help-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-      gap: 0.85rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+      gap: 1rem;
+    }
+
+    .help-cards-source {
+      display: none;
+    }
+
+    .help-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      width: 100%;
+      min-width: 0;
+      padding: 1.25rem 1.3rem;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      font-family: var(--font-sans);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    .help-tile:hover,
+    .help-tile:focus-visible {
+      outline: none;
+      transform: translateY(-2px);
+      border-color: var(--primary);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.09);
+    }
+
+    .help-tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      margin-bottom: 1rem;
+    }
+
+    .help-tile-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .help-tile-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .help-tile-icon.tone-sky { background: #e0f2fe; color: #0284c7; }
+    .help-tile-icon.tone-blue { background: #dbeafe; color: #1d4ed8; }
+    .help-tile-icon.tone-emerald { background: #d1fae5; color: #059669; }
+    .help-tile-icon.tone-violet { background: #ede9fe; color: #6d28d9; }
+    .help-tile-icon.tone-amber { background: #fef3c7; color: #b45309; }
+    .help-tile-icon.tone-slate { background: #e2e8f0; color: #334155; }
+
+    [data-theme="dark"] .help-tile-icon.tone-sky { background: rgba(2, 132, 199, 0.22); color: #7dd3fc; }
+    [data-theme="dark"] .help-tile-icon.tone-blue { background: rgba(29, 78, 216, 0.25); color: #93c5fd; }
+    [data-theme="dark"] .help-tile-icon.tone-emerald { background: rgba(5, 150, 105, 0.22); color: #6ee7b7; }
+    [data-theme="dark"] .help-tile-icon.tone-violet { background: rgba(109, 40, 217, 0.25); color: #c4b5fd; }
+    [data-theme="dark"] .help-tile-icon.tone-amber { background: rgba(180, 83, 9, 0.25); color: #fcd34d; }
+    [data-theme="dark"] .help-tile-icon.tone-slate { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+
+    .help-tile-chevron {
+      color: var(--muted);
+      font-size: 1.25rem;
+      line-height: 1;
+      transition: transform 150ms ease, color 150ms ease;
+    }
+
+    .help-tile:hover .help-tile-chevron,
+    .help-tile:focus-visible .help-tile-chevron {
+      color: var(--primary);
+      transform: translateX(3px);
+    }
+
+    .help-tile-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.3;
+      margin-bottom: 0.4rem;
+    }
+
+    .help-tile-desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .help-detail-content {
+      color: var(--ink-secondary);
+      font-size: 0.94rem;
+      line-height: 1.65;
+    }
+
+    .help-detail-content h4 {
+      color: var(--primary);
+      font-size: 0.96rem;
+      margin: 1rem 0 0.35rem;
+    }
+
+    .help-detail-content p + p {
+      margin-top: 0.65rem;
+    }
+
+    .help-detail-content ul {
+      margin: 0.35rem 0 0.65rem;
+      padding-left: 1.2rem;
+    }
+
+    .help-detail-content li + li {
+      margin-top: 0.3rem;
+    }
+
+    .help-detail-content strong {
+      color: var(--ink);
     }
 
     .help-card {
@@ -1606,7 +1751,7 @@
       border: 1px solid #bfdbfe;
     }
   </style>
-  <link rel="stylesheet" href="/static/research-advisor.css">
+  <link rel="stylesheet" href="/static/research-advisor.css?v=5">
   <script defer src="/static/research-advisor.js"></script>
   <script defer src="/static/model-settings.js"></script>
 </head>
@@ -1720,9 +1865,9 @@
     <div id="openrouter-alert-banner" class="openrouter-alert-banner" style="display: none;">
       <div class="openrouter-alert-content">
         <span class="openrouter-alert-icon">⚠️</span>
-        <div>
+        <div class="openrouter-alert-text">
           <strong>Atenção: Recarga Necessária no OpenRouter!</strong>
-          <span id="openrouter-alert-msg" style="margin-left: 0.5rem; font-weight: normal;">Seus créditos estão baixos ou esgotados. Recarregue para executar os modelos de fronteira sem interrupção.</span>
+          <span id="openrouter-alert-msg" class="openrouter-alert-msg">Seus créditos estão baixos ou esgotados. Recarregue para executar os modelos de fronteira sem interrupção.</span>
         </div>
       </div>
       <a href="https://openrouter.ai/settings/credits" target="_blank" class="openrouter-alert-btn">
@@ -1996,7 +2141,7 @@
 
             <!-- Formulário em Duas Colunas -->
             <form id="form-generate" class="form-two-col-grid form-stack-spaced" onsubmit="handleGenerateSubmit(event)">
-              <div class="form-group form-span-full">
+              <div class="form-group form-span-full form-group-boxed">
                 <label class="form-label">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
@@ -2035,166 +2180,170 @@
                 </div>
               </div>
 
-              <div class="form-group">
-                <div class="advisor-label-row">
-                <label class="form-label" for="gen-titulo">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="9"></line><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="11" y2="17"></line></svg>
-                    <span>Título Provisório ou Definitivo da Obra *</span>
-                    <span class="tooltip-wrap">
-                      <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
-                      <span class="tooltip-bubble" role="tooltip">
-                        <strong>Título Acadêmico</strong>
-                        Informe o objeto e recorte dogmático da pesquisa.
+              <div class="form-col-stack">
+                <div class="form-group">
+                  <div class="advisor-label-row">
+                  <label class="form-label" for="gen-titulo">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="9"></line><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="11" y2="17"></line></svg>
+                      <span>Título Provisório ou Definitivo da Obra *</span>
+                      <span class="tooltip-wrap">
+                        <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
+                        <span class="tooltip-bubble" role="tooltip">
+                          <strong>Título Acadêmico</strong>
+                          Informe o objeto e recorte dogmático da pesquisa.
+                        </span>
                       </span>
                     </span>
-                  </span>
-                </label>
-                <button class="btn-dl pdf-highlight" id="open-advisor" type="button" aria-haspopup="dialog" aria-controls="advisor">Peça ajuda a IA</button>
+                  </label>
+                  <button class="btn-dl pdf-highlight" id="open-advisor" type="button" aria-haspopup="dialog" aria-controls="advisor">Peça ajuda a IA</button>
+                  </div>
+                  <input type="text" id="gen-titulo" class="form-input" required placeholder="Ex: O Princípio da Confiança Legítima no Overruling Tributário" value="O Princípio da Confiança Legítima no Overruling Tributário" />
                 </div>
-                <input type="text" id="gen-titulo" class="form-input" required placeholder="Ex: O Princípio da Confiança Legítima no Overruling Tributário" value="O Princípio da Confiança Legítima no Overruling Tributário" />
-              </div>
 
-              <div class="form-group">
-                <label class="form-label" for="gen-idioma">
-                  <span>Idioma do Artigo / Idioma del Artículo</span>
-                </label>
-                <select id="gen-idioma" class="form-input">
-                  <option value="pt" selected>Português (ABNT NBR 6022 / 15287)</option>
-                  <option value="es">Español (Artículo Académico)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label" for="gen-tema">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                    <span>Tema Central ou Questão Norteadora de Pesquisa *</span>
-                    <span class="tooltip-wrap">
-                      <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
-                      <span class="tooltip-bubble" role="tooltip">
-                        <strong>Tema Central</strong>
-                        Eixo temático para consulta jurisprudencial via MCP.
+                <div class="form-group">
+                  <label class="form-label" for="gen-tema">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                      <span>Tema Central ou Questão Norteadora de Pesquisa *</span>
+                      <span class="tooltip-wrap">
+                        <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
+                        <span class="tooltip-bubble" role="tooltip">
+                          <strong>Tema Central</strong>
+                          Eixo temático para consulta jurisprudencial via MCP.
+                        </span>
                       </span>
                     </span>
-                  </span>
-                </label>
-                <input type="text" id="gen-tema" class="form-input" required placeholder="Ex: Confiança Legítima e Modulação de Efeitos em Matéria Tributária" value="Confiança Legítima e Modulação de Efeitos em Matéria Tributária" />
-              </div>
+                  </label>
+                  <input type="text" id="gen-tema" class="form-input" required placeholder="Ex: Confiança Legítima e Modulação de Efeitos em Matéria Tributária" value="Confiança Legítima e Modulação de Efeitos em Matéria Tributária" />
+                </div>
 
-              <div class="form-group">
-                <label class="form-label" for="gen-perfil-modelos">
-                  <span>Perfil de Modelos (Roteamento Híbrido)</span>
-                  <span class="form-hint">Escolha para esta geração</span>
-                </label>
-                <select id="gen-perfil-modelos" class="form-input">
-                  <option value="equilibrado" selected>Equilibrado (Recomendado) — Redator Claude Opus 5.5 + Banca independente (GPT-6.3 Astra / Gemini 3.5 Flash / DeepSeek V4 Pro)</option>
-                  <option value="maximo">Teto Máximo — Redator/Orientador Claude Fable 5.2 + Supervisão Opus 5.5 + Banca GPT-5.4</option>
-                  <option value="economico">Econômico — DeepSeek V4 Pro + Orientador Claude Sonnet 5.5 + Banca GPT-5 Mini</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label" for="gen-recorte">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"></path><path d="M14 9.3V2"></path><path d="M8.5 2h7"></path><path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path></svg>
-                    <span>Recorte Epistemológico, Problema ou Hipótese Preliminar</span>
-                    <span class="tooltip-wrap">
-                      <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
-                      <span class="tooltip-bubble" role="tooltip">
-                        <strong>Recorte e Hipótese</strong>
-                        Dispositivos de lei, súmulas ou teses que deseja ver enfrentadas.
+                <div class="form-group">
+                  <label class="form-label" for="gen-recorte">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"></path><path d="M14 9.3V2"></path><path d="M8.5 2h7"></path><path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path></svg>
+                      <span>Recorte Epistemológico, Problema ou Hipótese Preliminar</span>
+                      <span class="tooltip-wrap">
+                        <button type="button" class="tooltip-trigger" aria-label="Ajuda">?</button>
+                        <span class="tooltip-bubble" role="tooltip">
+                          <strong>Recorte e Hipótese</strong>
+                          Dispositivos de lei, súmulas ou teses que deseja ver enfrentadas.
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span class="form-hint">Opcional</span>
-                </label>
-                <textarea id="gen-recorte" class="form-textarea" placeholder="Especifique tribunais-alvo (STF/STJ), dispositivos legais (ex: art. 927, § 3º do CPC) ou sua hipótese de partida..."></textarea>
-                <span class="form-hint">ⓘ Na primeira etapa, o modelo de supervisão ajudará a formular a pergunta e a hipótese da pesquisa.</span>
-              </div>
+                    <span class="form-hint">Opcional</span>
+                  </label>
+                  <textarea id="gen-recorte" class="form-textarea" placeholder="Especifique tribunais-alvo (STF/STJ), dispositivos legais (ex: art. 927, § 3º do CPC) ou sua hipótese de partida..."></textarea>
+                  <span class="form-hint">ⓘ Na primeira etapa, o modelo de supervisão ajudará a formular a pergunta e a hipótese da pesquisa.</span>
+                </div>
 
-              <div class="form-group">
-                <label class="form-label" for="book-search-input">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-                    <span>Livro para consultar neste artigo</span>
-                  </span>
-                  <span class="form-hint">Opcional</span>
-                </label>
-                <input type="hidden" id="gen-book-id" value="" />
-                <div class="flex-row-wrap-gap-sm">
-                  <input type="text" id="book-search-input" class="form-input book-search-field" placeholder="Buscar por título ou autor no acervo..." oninput="searchBooksInline(this.value)" />
-                  <button type="button" class="btn-dl" id="btn-open-books-modal" onclick="openBooksModal(this)">Ver todos os livros indexados</button>
-                  <button type="button" class="btn-dl hidden" id="btn-clear-book" onclick="clearSelectedBook()">Remover seleção</button>
-                </div>
-                <div id="book-selected-badge" class="hidden book-selected-badge" aria-live="polite"></div>
-                <div id="book-search-results" class="hidden book-search-results"></div>
-                <span class="form-hint">ⓘ A pesquisa obrigatória na web e no acervo geral ocorre em todos os casos, com ou sem livro indicado.</span>
-              </div>
-
-              <div class="form-group book-upload-panel" id="book-upload-panel">
-                <div class="form-label book-upload-label">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                    <span>Adicionar livro em PDF</span>
-                  </span>
-                  <span class="form-hint">Cadastro reutilizável</span>
-                </div>
-                <div class="book-upload-grid">
-                  <input type="file" id="book-pdf-file" accept=".pdf,application/pdf" class="form-input" aria-label="Arquivo PDF do livro" />
-                  <input type="text" id="book-pdf-edition" class="form-input" placeholder="Edição / Ano (ex: 4ª ed. 2024)" aria-label="Edição do livro" />
-                  <input type="text" id="book-pdf-title" class="form-input" placeholder="Título da obra (confirme ou ajuste)" aria-label="Título do livro" />
-                  <input type="text" id="book-pdf-author" class="form-input" placeholder="Autoria" aria-label="Autoria do livro" />
-                </div>
-                <div class="flex-row-wrap-gap-sm">
-                  <button type="button" class="btn-dl" id="btn-upload-book" onclick="uploadBookPdf()">Enviar PDF para o acervo</button>
-                  <button type="button" class="btn-dl hidden" id="btn-use-uploaded-book" onclick="useLastUploadedBook()">Usar neste artigo</button>
-                  <span id="book-upload-status" role="status" aria-live="polite" class="status-text-sm"></span>
-                </div>
-              </div>
-
-              <div class="form-group book-upload-panel" id="user-refs-panel">
-                <div class="form-label book-upload-label">
-                  <span class="label-with-icon">
-                    <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
-                    <span>Acrescentar artigos, leis ou trechos de livros</span>
-                  </span>
-                  <span class="form-hint">Opcional — até 30 itens</span>
-                </div>
-                <div class="book-upload-grid">
-                  <select id="user-ref-tipo" class="form-input" aria-label="Tipo da referência">
-                    <option value="livro">Trecho de livro (doutrina)</option>
-                    <option value="artigo">Artigo científico</option>
-                    <option value="lei">Lei / dispositivo normativo</option>
+                <div class="form-group">
+                  <label class="form-label" for="gen-idioma">
+                    <span>Idioma do Artigo / Idioma del Artículo</span>
+                  </label>
+                  <select id="gen-idioma" class="form-input">
+                    <option value="pt" selected>Português (ABNT NBR 6022 / 15287)</option>
+                    <option value="es">Español (Artículo Académico)</option>
                   </select>
-                  <input type="text" id="user-ref-ano" class="form-input" placeholder="Ano / edição (ex: 2024)" aria-label="Ano ou edição" />
-                  <input type="text" id="user-ref-titulo" class="form-input" placeholder="Título da obra, artigo ou número da lei" aria-label="Título da referência" />
-                  <input type="text" id="user-ref-autor" class="form-input" placeholder="Autor(es) ou ementa da lei" aria-label="Autoria ou ementa" />
                 </div>
-                <input type="text" id="user-ref-link" class="form-input" placeholder="URL, DOI ou página (opcional, ex: p. 45)" aria-label="URL, DOI ou página" />
-                <textarea id="user-ref-trecho" class="form-textarea" aria-label="Trecho literal ou resumo da referência" placeholder="Cole aqui o trecho literal ou resumo que os agentes devem usar e auditar..."></textarea>
-                <div class="flex-row-wrap-gap-sm">
-                  <button type="button" class="btn-dl" id="btn-add-user-ref" onclick="addUserRef()">Adicionar referência</button>
-                  <span id="user-ref-status" role="status" aria-live="polite" class="status-text-sm"></span>
+
+                <div class="form-group">
+                  <label class="form-label" for="gen-perfil-modelos">
+                    <span>Perfil de Modelos (Roteamento Híbrido)</span>
+                    <span class="form-hint">Escolha para esta geração</span>
+                  </label>
+                  <select id="gen-perfil-modelos" class="form-input">
+                    <option value="equilibrado" selected>Equilibrado (Recomendado) — Redator Claude Opus 5.5 + Banca independente (GPT-6.3 Astra / Gemini 3.5 Flash / DeepSeek V4 Pro)</option>
+                    <option value="maximo">Teto Máximo — Redator/Orientador Claude Fable 5.2 + Supervisão Opus 5.5 + Banca GPT-5.4</option>
+                    <option value="economico">Econômico — DeepSeek V4 Pro + Orientador Claude Sonnet 5.5 + Banca GPT-5 Mini</option>
+                  </select>
                 </div>
-                <div id="user-refs-list" class="hidden" aria-live="polite"></div>
+
+                <div class="form-group">
+                  <label class="form-label" for="book-search-input">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                      <span>Livro para consultar neste artigo</span>
+                    </span>
+                    <span class="form-hint">Opcional</span>
+                  </label>
+                  <input type="hidden" id="gen-book-id" value="" />
+                  <div class="flex-row-wrap-gap-sm">
+                    <input type="text" id="book-search-input" class="form-input book-search-field" placeholder="Buscar por título ou autor no acervo..." oninput="searchBooksInline(this.value)" />
+                    <button type="button" class="btn-dl" id="btn-open-books-modal" onclick="openBooksModal(this)">Ver todos os livros indexados</button>
+                    <button type="button" class="btn-dl hidden" id="btn-clear-book" onclick="clearSelectedBook()">Remover seleção</button>
+                  </div>
+                  <div id="book-selected-badge" class="hidden book-selected-badge" aria-live="polite"></div>
+                  <div id="book-search-results" class="hidden book-search-results"></div>
+                  <span class="form-hint">ⓘ A pesquisa obrigatória na web e no acervo geral ocorre em todos os casos, com ou sem livro indicado.</span>
+                </div>
               </div>
 
-              <!-- Controles de Configuração Integrados -->
-              <div class="form-span-full flex-col-gap-sm" style="align-items: center;">
-                <label class="checkbox-inline-note">
-                  <input type="checkbox" id="gen-figure">
-                  Gerar diagrama metodológico auditável (SVG)
-                </label>
-                <input type="hidden" id="gen-threshold" value="85.0" />
-                <input type="checkbox" id="gen-pdf" checked class="hidden" />
-                <input type="checkbox" id="gen-docx" checked class="hidden" />
+              <div class="form-col-stack">
+                <div class="form-group book-upload-panel" id="book-upload-panel">
+                  <div class="form-label book-upload-label">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                      <span>Adicionar livro em PDF</span>
+                    </span>
+                    <span class="form-hint">Cadastro reutilizável</span>
+                  </div>
+                  <div class="book-upload-grid">
+                    <input type="file" id="book-pdf-file" accept=".pdf,application/pdf" class="form-input" aria-label="Arquivo PDF do livro" />
+                    <input type="text" id="book-pdf-edition" class="form-input" placeholder="Edição / Ano (ex: 4ª ed. 2024)" aria-label="Edição do livro" />
+                    <input type="text" id="book-pdf-title" class="form-input" placeholder="Título da obra (confirme ou ajuste)" aria-label="Título do livro" />
+                    <input type="text" id="book-pdf-author" class="form-input" placeholder="Autoria" aria-label="Autoria do livro" />
+                  </div>
+                  <div class="flex-row-wrap-gap-sm">
+                    <button type="button" class="btn-dl" id="btn-upload-book" onclick="uploadBookPdf()">Enviar PDF para o acervo</button>
+                    <button type="button" class="btn-dl hidden" id="btn-use-uploaded-book" onclick="useLastUploadedBook()">Usar neste artigo</button>
+                    <span id="book-upload-status" role="status" aria-live="polite" class="status-text-sm"></span>
+                  </div>
+                </div>
 
-                <!-- Botão Principal de Submissão -->
-                <button type="submit" class="btn-submit-hero" id="btn-submit-generate">
-                  <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-                  <span id="btn-submit-generate-label">Gerar Novo Artigo Científico (Qualis A)</span>
-                </button>
+                <div class="form-group book-upload-panel" id="user-refs-panel">
+                  <div class="form-label book-upload-label">
+                    <span class="label-with-icon">
+                      <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                      <span>Acrescentar artigos, leis ou trechos de livros</span>
+                    </span>
+                    <span class="form-hint">Opcional — até 30 itens</span>
+                  </div>
+                  <div class="book-upload-grid">
+                    <select id="user-ref-tipo" class="form-input" aria-label="Tipo da referência">
+                      <option value="livro">Trecho de livro (doutrina)</option>
+                      <option value="artigo">Artigo científico</option>
+                      <option value="lei">Lei / dispositivo normativo</option>
+                    </select>
+                    <input type="text" id="user-ref-ano" class="form-input" placeholder="Ano / edição (ex: 2024)" aria-label="Ano ou edição" />
+                    <input type="text" id="user-ref-titulo" class="form-input" placeholder="Título da obra, artigo ou número da lei" aria-label="Título da referência" />
+                    <input type="text" id="user-ref-autor" class="form-input" placeholder="Autor(es) ou ementa da lei" aria-label="Autoria ou ementa" />
+                  </div>
+                  <input type="text" id="user-ref-link" class="form-input" placeholder="URL, DOI ou página (opcional, ex: p. 45)" aria-label="URL, DOI ou página" />
+                  <textarea id="user-ref-trecho" class="form-textarea" aria-label="Trecho literal ou resumo da referência" placeholder="Cole aqui o trecho literal ou resumo que os agentes devem usar e auditar..."></textarea>
+                  <div class="flex-row-wrap-gap-sm">
+                    <button type="button" class="btn-dl" id="btn-add-user-ref" onclick="addUserRef()">Adicionar referência</button>
+                    <span id="user-ref-status" role="status" aria-live="polite" class="status-text-sm"></span>
+                  </div>
+                  <div id="user-refs-list" class="hidden" aria-live="polite"></div>
+                </div>
+
+                <!-- Controles de Configuração Integrados -->
+                <div class="flex-col-gap-sm" style="align-items: center; padding-top: 0.25rem;">
+                  <label class="checkbox-inline-note" style="margin-bottom: 0;">
+                    <input type="checkbox" id="gen-figure">
+                    Gerar diagrama metodológico auditável (SVG)
+                  </label>
+                  <input type="hidden" id="gen-threshold" value="85.0" />
+                  <input type="checkbox" id="gen-pdf" checked class="hidden" />
+                  <input type="checkbox" id="gen-docx" checked class="hidden" />
+
+                  <!-- Botão Principal de Submissão -->
+                  <button type="submit" class="btn-submit-hero" id="btn-submit-generate" style="margin-top: 0.35rem;">
+                    <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                    <span id="btn-submit-generate-label">Gerar Novo Artigo Científico (Qualis A)</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -2364,7 +2513,10 @@
 <dialog id="advisor" aria-labelledby="advisor-title">
   <div class="modal-header">
     <h2 id="advisor-title">Orientação de pesquisa</h2>
-    <form method="dialog"><button type="submit" class="btn-dl" autofocus>Fechar</button></form>
+    <div class="advisor-header-actions">
+      <button type="button" class="btn-dl" id="advisor-fullscreen-btn" onclick="toggleAdvisorFullscreen()" aria-pressed="false">Tela cheia</button>
+      <form method="dialog"><button type="submit" class="btn-dl" autofocus>Fechar</button></form>
+    </div>
   </div>
   <div class="advisor-scroll">
     <p>Vamos transformar sua ideia em uma pergunta que você consiga investigar.</p>
@@ -2392,6 +2544,16 @@
       <button type="submit" class="btn-dl pdf-highlight" id="advisor-send">Enviar</button></div>
   </form>
 </dialog>
+
+<div class="modal-backdrop" id="help-detail-modal" role="dialog" aria-modal="true" aria-labelledby="help-detail-title" onclick="if(event.target === this) closeHelpDetailModal()">
+  <div class="modal-reader utility-modal">
+    <div class="modal-header">
+      <h3 id="help-detail-title">Ajuda</h3>
+      <button type="button" class="btn-dl" onclick="closeHelpDetailModal()">Fechar</button>
+    </div>
+    <div class="modal-body help-detail-content" id="help-detail-body"></div>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="quality-modal" role="dialog" aria-modal="true" aria-labelledby="quality-modal-title" onclick="if(event.target === this) closeQualityModal()">
   <div class="modal-reader utility-modal">
@@ -2760,6 +2922,97 @@
     document.getElementById("quality-modal")?.classList.remove("open");
   }
 
+  function toggleAdvisorFullscreen() {
+    const dialog = document.getElementById("advisor");
+    const btn = document.getElementById("advisor-fullscreen-btn");
+    if (!dialog || !btn) return;
+    const isFull = dialog.classList.toggle("fullscreen");
+    btn.textContent = isFull ? "Restaurar" : "Tela cheia";
+    btn.setAttribute("aria-pressed", String(isFull));
+  }
+
+  let _helpModalTrigger = null;
+  const HELP_TILE_META = [
+    { match: "Oficina", tone: "sky", summary: "Escreva e revise usando exclusivamente os seus PDFs, com conferência por página e histórico de versões.", icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>' },
+    { match: "Gerar Paper", tone: "blue", summary: "Crie um artigo científico ou projeto de tese novo com auxílio de IA, pesquisa e revisão em etapas.", icon: '<path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>' },
+    { match: "Revisar", tone: "emerald", summary: "Envie ou cole um manuscrito existente para auditar citações, clareza e argumentação.", icon: '<polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>' },
+    { match: "Histórico", tone: "violet", summary: "Consulte trabalhos gerados, leia na tela, traduza e baixe PDF, DOCX, Markdown e dossiê.", icon: '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>' },
+    { match: "lote", tone: "amber", summary: "Prepare e acompanhe vários artigos ou projetos de uma só vez em fila automatizada.", icon: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>' },
+    { match: "Monitor", tone: "sky", summary: "Entenda os 6 Quality Gates, o console em tempo real, o andamento e a telemetria de custo.", icon: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>' },
+    { match: "Configurações", tone: "slate", summary: "Veja o status das conexões, acervo e escolha qual modelo atua em cada etapa.", icon: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>' },
+    { match: "cabeçalho", tone: "amber", summary: "Conheça os indicadores de saldo e limite do OpenRouter no topo do painel.", icon: '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line>' },
+    { match: "Menu lateral", tone: "emerald", summary: "Resumo da navegação lateral, tema escuro e boas práticas de segurança de dados.", icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>' },
+    { match: "Modelos e chaves", tone: "violet", summary: "Tabela completa de qual LLM, chave de API e justificativa atuam em cada etapa do perfil Equilibrado.", icon: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line>' },
+  ];
+
+  function openHelpDetailModal(title, bodyHtml, triggerEl) {
+    const modal = document.getElementById("help-detail-modal");
+    const titleEl = document.getElementById("help-detail-title");
+    const bodyEl = document.getElementById("help-detail-body");
+    if (!modal || !titleEl || !bodyEl) return;
+    _helpModalTrigger = triggerEl || null;
+    titleEl.textContent = title;
+    bodyEl.innerHTML = bodyHtml;
+    modal.classList.add("open");
+  }
+
+  function closeHelpDetailModal() {
+    document.getElementById("help-detail-modal")?.classList.remove("open");
+    if (_helpModalTrigger) {
+      _helpModalTrigger.focus();
+      _helpModalTrigger = null;
+    }
+  }
+
+  function initHelpCards() {
+    const panel = document.getElementById("tab-panel-help");
+    const sourceGrid = panel?.querySelector(".help-grid");
+    if (!panel || !sourceGrid || panel.querySelector("#help-tiles-grid")) return;
+    const cards = Array.from(sourceGrid.querySelectorAll(":scope > .help-card"));
+    if (!cards.length) return;
+
+    const tilesGrid = document.createElement("div");
+    tilesGrid.id = "help-tiles-grid";
+    tilesGrid.className = "help-grid";
+
+    cards.forEach((card, idx) => {
+      const h3 = card.querySelector("h3");
+      const title = (h3?.textContent || `Ajuda ${idx + 1}`).trim();
+      const firstP = card.querySelector("p");
+      const meta = HELP_TILE_META.find((m) => title.toLowerCase().includes(m.match.toLowerCase())) || HELP_TILE_META[idx % HELP_TILE_META.length];
+      const summary = meta.summary || (firstP?.textContent || "").trim();
+
+      const clone = card.cloneNode(true);
+      clone.querySelector("h3")?.remove();
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "help-tile";
+      btn.setAttribute("aria-haspopup", "dialog");
+      btn.setAttribute("aria-controls", "help-detail-modal");
+      btn.innerHTML = `
+        <div class="help-tile-top">
+          <span class="help-tile-icon tone-${meta.tone}" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${meta.icon}</svg>
+          </span>
+          <span class="help-tile-chevron" aria-hidden="true">›</span>
+        </div>
+        <span class="help-tile-title">${escapeHtml(title)}</span>
+        <span class="help-tile-desc">${escapeHtml(summary)}</span>
+      `;
+      btn.addEventListener("click", () => openHelpDetailModal(title, clone.innerHTML, btn));
+      tilesGrid.appendChild(btn);
+    });
+
+    sourceGrid.classList.add("help-cards-source");
+    sourceGrid.parentNode.insertBefore(tilesGrid, sourceGrid);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("help-detail-modal")?.classList.contains("open")) {
+        closeHelpDetailModal();
+      }
+    });
+  }
+
   async function openSettingsModal() {
     document.getElementById("settings-modal")?.classList.add("open");
     const connections = document.getElementById("settings-connections");
@@ -2924,8 +3177,8 @@
               : `OpenRouter: $${effective.toFixed(2)} (Baixo)`;
             dot.className = "status-dot-yellow";
             bannerMsg.textContent = keyLimited
-              ? `Disponibilidade efetiva: $${effective.toFixed(2)} (limite mensal da chave: $${keyLimit !== null ? keyLimit.toFixed(2) : "—"}; saldo da conta: $${remaining.toFixed(2)}). Aumente o guardrail mensal no OpenRouter para evitar interrupção.`
-              : `Saldo da conta restante: $${remaining.toFixed(2)}. Modelos de alta densidade podem falhar. Recarregue para garantir a execução contínua.`;
+              ? `Disponibilidade efetiva: $${effective.toFixed(2)} (limite mensal da chave: $${keyLimit !== null ? keyLimit.toFixed(2) : "—"}; saldo da conta: $${remaining.toFixed(2)}).\nAumente o guardrail mensal no OpenRouter para evitar interrupção.`
+              : `Saldo da conta restante: $${remaining.toFixed(2)}.\nModelos de alta densidade podem falhar. Recarregue para garantir a execução contínua.`;
             banner.style.display = "flex";
           } else {
             lbl.textContent = `OpenRouter: $${effective.toFixed(2)} (Recarregar)`;
@@ -3616,6 +3869,7 @@
 
   renderGates(DEFAULT_GATES);
   setupSupportButton();
+  initHelpCards();
   addBatchItem();
   addBatchItem();
   loadSystemConfig();
