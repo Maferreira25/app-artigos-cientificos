@@ -519,13 +519,36 @@
       stroke: #ffffff;
     }
 
-    /* Grid de Duas Colunas Alinhadas */
+    /* Grid principal (largura total após unificação do monitor no modal) */
     .workbench-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(min(100%, 340px), 0.95fr);
+      grid-template-columns: minmax(0, 1fr);
       gap: clamp(1rem, 2vw, 1.75rem);
       align-items: stretch;
       min-width: 0;
+    }
+
+    /* Distribuição do formulário principal em duas colunas */
+    .form-two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.05rem 1.35rem;
+      align-items: start;
+      min-width: 0;
+    }
+
+    .form-two-col-grid > .form-group {
+      min-width: 0;
+    }
+
+    .form-span-full {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 820px) {
+      .form-two-col-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
 
     @media (max-width: 1180px) {
@@ -1383,6 +1406,25 @@
       max-width: 820px;
     }
 
+    .modal-monitor-body {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .modal-monitor-header-right {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .utility-modal .modal-gate-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
     .utility-modal .modal-body {
       white-space: normal;
       background: var(--bg);
@@ -1667,24 +1709,9 @@
       </div>
 
       <div class="topbar-pills">
-        <div class="status-chip-clean">
-          <span class="status-dot-green"></span>
-          <span>MCP Cloudflare: Conectado</span>
-        </div>
-        <div class="status-chip-clean mono" id="corpus-count-text">
-          Acervo: consultando…
-        </div>
         <button type="button" class="status-chip-clean mono" id="openrouter-credits-pill" onclick="openCreditsModal()" title="Consultar saldo disponível e limite mensal da chave OpenRouter">
           <span class="status-dot-green" id="openrouter-dot"></span>
           <span id="openrouter-credits-label">OpenRouter: Verificando...</span>
-        </button>
-        <button type="button" class="mode-pill-btn" onclick="switchTab('help')" aria-label="Abrir suporte e ajuda">
-          <span aria-hidden="true">?</span>
-          <span>Ajuda</span>
-        </button>
-        <button type="button" class="mode-pill-btn" onclick="toggleTheme()" id="theme-toggle-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          <span id="topbar-theme-label">Modo Carbono Escuro</span>
         </button>
       </div>
     </header>
@@ -1967,9 +1994,9 @@
               </div>
             </div>
 
-            <!-- Formulário -->
-            <form id="form-generate" class="form-stack form-stack-spaced" onsubmit="handleGenerateSubmit(event)">
-              <div class="form-group">
+            <!-- Formulário em Duas Colunas -->
+            <form id="form-generate" class="form-two-col-grid form-stack-spaced" onsubmit="handleGenerateSubmit(event)">
+              <div class="form-group form-span-full">
                 <label class="form-label">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
@@ -2009,16 +2036,6 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="gen-idioma">
-                  <span>Idioma do Artigo / Idioma del Artículo</span>
-                </label>
-                <select id="gen-idioma" class="form-input">
-                  <option value="pt" selected>Português (ABNT NBR 6022 / 15287)</option>
-                  <option value="es">Español (Artículo Académico)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
                 <div class="advisor-label-row">
                 <label class="form-label" for="gen-titulo">
                   <span class="label-with-icon">
@@ -2039,6 +2056,16 @@
               </div>
 
               <div class="form-group">
+                <label class="form-label" for="gen-idioma">
+                  <span>Idioma do Artigo / Idioma del Artículo</span>
+                </label>
+                <select id="gen-idioma" class="form-input">
+                  <option value="pt" selected>Português (ABNT NBR 6022 / 15287)</option>
+                  <option value="es">Español (Artículo Académico)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
                 <label class="form-label" for="gen-tema">
                   <span class="label-with-icon">
                     <svg class="label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
@@ -2053,6 +2080,18 @@
                   </span>
                 </label>
                 <input type="text" id="gen-tema" class="form-input" required placeholder="Ex: Confiança Legítima e Modulação de Efeitos em Matéria Tributária" value="Confiança Legítima e Modulação de Efeitos em Matéria Tributária" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="gen-perfil-modelos">
+                  <span>Perfil de Modelos (Roteamento Híbrido)</span>
+                  <span class="form-hint">Escolha para esta geração</span>
+                </label>
+                <select id="gen-perfil-modelos" class="form-input">
+                  <option value="equilibrado" selected>Equilibrado (Recomendado) — Redator Claude Opus 5.5 + Banca independente (GPT-6.3 Astra / Gemini 3.5 Flash / DeepSeek V4 Pro)</option>
+                  <option value="maximo">Teto Máximo — Redator/Orientador Claude Fable 5.2 + Supervisão Opus 5.5 + Banca GPT-5.4</option>
+                  <option value="economico">Econômico — DeepSeek V4 Pro + Orientador Claude Sonnet 5.5 + Banca GPT-5 Mini</option>
+                </select>
               </div>
 
               <div class="form-group">
@@ -2141,32 +2180,22 @@
                 <div id="user-refs-list" class="hidden" aria-live="polite"></div>
               </div>
 
-              <div class="form-group">
-                <label class="form-label" for="gen-perfil-modelos">
-                  <span>Perfil de Modelos (Roteamento Híbrido)</span>
-                  <span class="form-hint">Escolha para esta geração</span>
-                </label>
-                <select id="gen-perfil-modelos" class="form-input">
-                  <option value="equilibrado" selected>Equilibrado (Recomendado) — Redator Claude Opus 5.5 + Banca independente (GPT-6.3 Astra / Gemini 3.5 Flash / DeepSeek V4 Pro)</option>
-                  <option value="maximo">Teto Máximo — Redator/Orientador Claude Fable 5.2 + Supervisão Opus 5.5 + Banca GPT-5.4</option>
-                  <option value="economico">Econômico — DeepSeek V4 Pro + Orientador Claude Sonnet 5.5 + Banca GPT-5 Mini</option>
-                </select>
-              </div>
-
               <!-- Controles de Configuração Integrados -->
-              <label class="checkbox-inline-note">
-                <input type="checkbox" id="gen-figure">
-                Gerar diagrama metodológico auditável (SVG)
-              </label>
-              <input type="hidden" id="gen-threshold" value="85.0" />
-              <input type="checkbox" id="gen-pdf" checked class="hidden" />
-              <input type="checkbox" id="gen-docx" checked class="hidden" />
+              <div class="form-span-full flex-col-gap-sm" style="align-items: center;">
+                <label class="checkbox-inline-note">
+                  <input type="checkbox" id="gen-figure">
+                  Gerar diagrama metodológico auditável (SVG)
+                </label>
+                <input type="hidden" id="gen-threshold" value="85.0" />
+                <input type="checkbox" id="gen-pdf" checked class="hidden" />
+                <input type="checkbox" id="gen-docx" checked class="hidden" />
 
-              <!-- Botão Principal de Submissão -->
-              <button type="submit" class="btn-submit-hero" id="btn-submit-generate">
-                <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-                <span id="btn-submit-generate-label">Gerar Novo Artigo Científico (Qualis A)</span>
-              </button>
+                <!-- Botão Principal de Submissão -->
+                <button type="submit" class="btn-submit-hero" id="btn-submit-generate">
+                  <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                  <span id="btn-submit-generate-label">Gerar Novo Artigo Científico (Qualis A)</span>
+                </button>
+              </div>
             </form>
           </div>
 
@@ -2289,77 +2318,6 @@
 
         </section>
 
-        <!-- ====================================================================
-             COLUNA DIREITA: MONITOR DE QUALITY GATES EM TEMPO REAL
-             ==================================================================== -->
-        <aside class="card-monitor" id="monitor-rail-card">
-          <!-- Cabeçalho do Monitor -->
-          <div class="monitor-header">
-            <div class="monitor-title-box">
-              <div class="monitor-icon-badge">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-              </div>
-              <div class="monitor-titles">
-                <h2>Monitor de Quality Gates em Tempo Real</h2>
-                <p id="active-job-subtitle">Aguardando submissão de novo paper ou auditoria de banca.</p>
-              </div>
-            </div>
-            <div class="monitor-status-pill">
-              <span class="dot"></span>
-              <span id="monitor-job-status">Em espera</span>
-            </div>
-          </div>
-
-          <!-- Barra de Progresso Superior com Nó G1 .. G6 -->
-          <div class="progress-stepper-box">
-            <div class="stepper-header">
-              <span>Progresso dos Gates</span>
-              <span class="stepper-counter" id="stepper-counter-text">0/6</span>
-            </div>
-            <div class="stepper-track-wrap">
-              <div class="stepper-line"></div>
-              <div class="stepper-node" id="step-node-1"><div class="stepper-dot"></div><span class="stepper-label">G1</span></div>
-              <div class="stepper-node" id="step-node-2"><div class="stepper-dot"></div><span class="stepper-label">G2</span></div>
-              <div class="stepper-node" id="step-node-3"><div class="stepper-dot"></div><span class="stepper-label">G3</span></div>
-              <div class="stepper-node" id="step-node-4"><div class="stepper-dot"></div><span class="stepper-label">G4</span></div>
-              <div class="stepper-node" id="step-node-5"><div class="stepper-dot"></div><span class="stepper-label">G5</span></div>
-              <div class="stepper-node" id="step-node-6"><div class="stepper-dot"></div><span class="stepper-label">G6</span></div>
-            </div>
-          </div>
-
-          <!-- Linha do Tempo Vertical com Gates G1 a G6 e Ícones Elegantes -->
-          <div id="gates-stepper" class="timeline-gates-list"></div>
-
-          <!-- Console de Atividade Terminal -->
-          <div class="terminal-console-box">
-            <div class="terminal-header">
-              <div class="terminal-header-title">
-                <span>&gt;_</span>
-                <span>Console de Atividade</span>
-              </div>
-              <div class="terminal-header-badge">
-                <span class="status-dot-green"></span>
-                <span>Tempo real</span>
-              </div>
-            </div>
-            <div class="terminal-body" id="telemetry-log">
-              <div>[Sistema] Arquitetura Multi-Modelo OpenRouter pronta.</div>
-              <div>[Sistema] Servidor JurisprudênciaIA MCP vinculado.</div>
-            </div>
-          </div>
-
-          <!-- Resultado Final e Downloads -->
-          <div id="job-result-box" class="result-banner hidden">
-            <h3 id="res-box-title" class="res-box-title">Homologação Concluída</h3>
-            <p id="res-box-summary" class="res-box-summary"></p>
-            <div class="download-actions res-download-links" id="res-download-links"></div>
-            <div style="margin-top:.55rem;">
-              <button type="button" class="btn-dl" id="btn-open-telemetry" onclick="openTelemetryModal()">Ver telemetria e custo (R$)</button>
-            </div>
-            <div id="res-sources-summary" class="hidden res-sources-summary"></div>
-          </div>
-        </aside>
-
       </div>
 
     </main>
@@ -2438,12 +2396,74 @@
 <div class="modal-backdrop" id="quality-modal" role="dialog" aria-modal="true" aria-labelledby="quality-modal-title" onclick="if(event.target === this) closeQualityModal()">
   <div class="modal-reader utility-modal">
     <div class="modal-header">
-      <h3 id="quality-modal-title">Monitor de Quality Gates</h3>
-      <button type="button" class="btn-dl" onclick="closeQualityModal()">Fechar</button>
+      <div class="monitor-title-box">
+        <div class="monitor-icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        </div>
+        <div class="monitor-titles">
+          <h3 id="quality-modal-title">Monitor de Quality Gates em Tempo Real</h3>
+          <p id="active-job-subtitle">Aguardando submissão de novo paper ou auditoria de banca.</p>
+        </div>
+      </div>
+      <div class="modal-monitor-header-right">
+        <div class="monitor-status-pill">
+          <span class="dot"></span>
+          <span id="monitor-job-status">Em espera</span>
+        </div>
+        <button type="button" class="btn-dl" onclick="closeQualityModal()">Fechar</button>
+      </div>
     </div>
-    <div class="modal-body">
-      <p class="modal-intro">Acompanhe aqui as seis conferências que o trabalho precisa concluir. O sistema mantém esta tela atualizada enquanto a geração ou a revisão estiver em andamento.</p>
-      <div id="quality-modal-gates" class="modal-gate-list"></div>
+    <div class="modal-body modal-monitor-body">
+      <p class="modal-intro" style="margin-bottom:0;">Acompanhe aqui as seis conferências que o trabalho precisa concluir. O sistema mantém esta tela atualizada enquanto a geração ou a revisão estiver em andamento.</p>
+
+      <!-- Barra de Progresso Superior com Nós G1 .. G6 -->
+      <div class="progress-stepper-box">
+        <div class="stepper-header">
+          <span>Progresso dos Gates</span>
+          <span class="stepper-counter" id="stepper-counter-text">0/6</span>
+        </div>
+        <div class="stepper-track-wrap">
+          <div class="stepper-line"></div>
+          <div class="stepper-node" id="step-node-1"><div class="stepper-dot"></div><span class="stepper-label">G1</span></div>
+          <div class="stepper-node" id="step-node-2"><div class="stepper-dot"></div><span class="stepper-label">G2</span></div>
+          <div class="stepper-node" id="step-node-3"><div class="stepper-dot"></div><span class="stepper-label">G3</span></div>
+          <div class="stepper-node" id="step-node-4"><div class="stepper-dot"></div><span class="stepper-label">G4</span></div>
+          <div class="stepper-node" id="step-node-5"><div class="stepper-dot"></div><span class="stepper-label">G5</span></div>
+          <div class="stepper-node" id="step-node-6"><div class="stepper-dot"></div><span class="stepper-label">G6</span></div>
+        </div>
+      </div>
+
+      <!-- Linha do Tempo Vertical com Gates G1 a G6 -->
+      <div id="quality-modal-gates" class="modal-gate-list timeline-gates-list"></div>
+
+      <!-- Console de Atividade Terminal -->
+      <div class="terminal-console-box">
+        <div class="terminal-header">
+          <div class="terminal-header-title">
+            <span>&gt;_</span>
+            <span>Console de Atividade</span>
+          </div>
+          <div class="terminal-header-badge">
+            <span class="status-dot-green"></span>
+            <span>Tempo real</span>
+          </div>
+        </div>
+        <div class="terminal-body" id="telemetry-log">
+          <div>[Sistema] Arquitetura Multi-Modelo OpenRouter pronta.</div>
+          <div>[Sistema] Servidor JurisprudênciaIA MCP vinculado.</div>
+        </div>
+      </div>
+
+      <!-- Resultado Final e Downloads -->
+      <div id="job-result-box" class="result-banner hidden" style="margin-top:0;">
+        <h3 id="res-box-title" class="res-box-title">Homologação Concluída</h3>
+        <p id="res-box-summary" class="res-box-summary"></p>
+        <div class="download-actions res-download-links" id="res-download-links"></div>
+        <div style="margin-top:.55rem;">
+          <button type="button" class="btn-dl" id="btn-open-telemetry" onclick="openTelemetryModal()">Ver telemetria e custo (R$)</button>
+        </div>
+        <div id="res-sources-summary" class="hidden res-sources-summary"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -2706,8 +2726,7 @@
   }
 
   function scrollToMonitor() {
-    const el = document.getElementById("monitor-rail-card");
-    if (el) el.scrollIntoView({ behavior: "smooth" });
+    openQualityModal();
   }
 
   function setupSupportButton() {
@@ -2733,19 +2752,7 @@
   }
 
   function openQualityModal() {
-    const list = document.getElementById("quality-modal-gates");
-    if (list) {
-      const statusLabels = { PENDING: "Aguardando", RUNNING: "Em execução", DONE: "Aprovado", FAILED: "Ajustes" };
-      list.innerHTML = currentGates.map((gate) => `
-        <div class="modal-gate-row">
-          <div>
-            <strong>G${escapeHtml(gate.numero)} · ${escapeHtml(gate.titulo)}</strong><br>
-            <small>${escapeHtml(gate.modelo || "Etapa de conferência")}</small>
-          </div>
-          <span class="modal-status">${escapeHtml(statusLabels[gate.status] || gate.status)}</span>
-        </div>
-      `).join("");
-    }
+    renderGates(currentGates);
     document.getElementById("quality-modal")?.classList.add("open");
   }
 
@@ -2798,7 +2805,8 @@
 
   function renderGates(gatesList) {
     currentGates = gatesList || DEFAULT_GATES;
-    const container = document.getElementById("gates-stepper");
+    const container = document.getElementById("quality-modal-gates") || document.getElementById("gates-stepper");
+    if (!container) return;
     const statusLabels = {
       PENDING: "AGUARDANDO",
       RUNNING: "EM EXECUÇÃO",
@@ -2807,7 +2815,7 @@
     };
 
     let doneCount = 0;
-    container.innerHTML = gatesList.map((g) => {
+    container.innerHTML = currentGates.map((g) => {
       if (g.status === "DONE") doneCount++;
       const scoreHtml = g.score !== null && g.score !== undefined
         ? `<div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:700; color:var(--ink);">${Number(g.score).toFixed(1)}/100</div>`
@@ -2821,7 +2829,7 @@
       const iconPath = g.icon || '<circle cx="12" cy="12" r="10"></circle>';
 
       return `
-        <div class="timeline-item ${escapeHtml(g.status)}">
+        <div class="timeline-item modal-gate-row ${escapeHtml(g.status)}">
           <div class="timeline-left">
             <span class="gate-badge-pill">G${escapeHtml(g.numero)}</span>
             <svg class="gate-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2889,7 +2897,8 @@
         }
         if (currentGates === DEFAULT_GATES) renderGates(DEFAULT_GATES);
       }
-      document.getElementById("corpus-count-text").textContent = txt;
+      const topCorpus = document.getElementById("corpus-count-text");
+      if (topCorpus) topCorpus.textContent = txt;
       const sideTxt = document.getElementById("side-corpus-count");
       if (sideTxt) sideTxt.textContent = txt;
 
@@ -2900,17 +2909,26 @@
         const banner = document.getElementById("openrouter-alert-banner");
         const bannerMsg = document.getElementById("openrouter-alert-msg");
         if (lbl && dot && banner && bannerMsg) {
+          const remaining = Number(op.remaining_credits || 0);
+          const effective = Number(op.effective_available_usd ?? remaining);
+          const keyRem = op.key_limit_remaining != null ? Number(op.key_limit_remaining) : null;
+          const keyLimit = op.key_limit != null ? Number(op.key_limit) : null;
+          const keyLimited = keyRem !== null && keyRem <= remaining;
           if (op.status === "OK") {
-            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)}`;
+            lbl.textContent = `OpenRouter: $${effective.toFixed(2)}`;
             dot.className = "status-dot-green";
             banner.style.display = "none";
           } else if (op.status === "LOW_CREDITS") {
-            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)} (Baixo)`;
+            lbl.textContent = keyLimited
+              ? `OpenRouter: $${effective.toFixed(2)} (Limite)`
+              : `OpenRouter: $${effective.toFixed(2)} (Baixo)`;
             dot.className = "status-dot-yellow";
-            bannerMsg.textContent = `Saldo restante: $${op.remaining_credits.toFixed(2)}. Modelos de alta densidade podem falhar. Recarregue para garantir a execução contínua.`;
+            bannerMsg.textContent = keyLimited
+              ? `Disponibilidade efetiva: $${effective.toFixed(2)} (limite mensal da chave: $${keyLimit !== null ? keyLimit.toFixed(2) : "—"}; saldo da conta: $${remaining.toFixed(2)}). Aumente o guardrail mensal no OpenRouter para evitar interrupção.`
+              : `Saldo da conta restante: $${remaining.toFixed(2)}. Modelos de alta densidade podem falhar. Recarregue para garantir a execução contínua.`;
             banner.style.display = "flex";
           } else {
-            lbl.textContent = `OpenRouter: $${op.remaining_credits.toFixed(2)} (Recarregar)`;
+            lbl.textContent = `OpenRouter: $${effective.toFixed(2)} (Recarregar)`;
             dot.className = "status-dot-red";
             bannerMsg.textContent = op.alerta || "Créditos esgotados ou erro 402. É necessário recarregar para continuar.";
             banner.style.display = "flex";
@@ -3059,6 +3077,7 @@
   function startJobPolling(jobId) {
     if (activePollTimer) clearInterval(activePollTimer);
     document.getElementById("active-job-subtitle").textContent = `Job em execução: ${jobId}`;
+    openQualityModal();
 
     const poll = async () => {
       try {

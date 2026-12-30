@@ -118,7 +118,7 @@ def test_batch_panel_submits_and_renders_aggregated_progress():
             page.locator("#side-btn-monitor").click()
             expect(page.locator("#quality-modal")).to_have_class("modal-backdrop open")
             expect(page.locator("#quality-modal-gates .modal-gate-row")).to_have_count(6)
-            page.locator("#quality-modal .btn-dl").click()
+            page.locator("#quality-modal").get_by_role("button", name="Fechar").click()
             page.locator("#side-btn-settings").click()
             expect(page.locator("#settings-modal")).to_have_class("modal-backdrop open")
             settings_dialog = page.locator("#settings-modal")
